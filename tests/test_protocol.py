@@ -113,7 +113,9 @@ def test_translations_and_metadata():
     keys = [d.key for d in (*MAIN, *SECONDARY)] + ["charge_power"]
     assert len(set(keys)) == len(keys)
     for name in ("strings.json", "translations/en.json", "translations/de.json"):
-        content = json.loads((ROOT / name).read_text())["entity"]
+        translation = json.loads((ROOT / name).read_text())
+        assert translation["title"] == "ninebot-x3-ha"
+        content = translation["entity"]
         assert set(content["sensor"]) == set(keys)
         assert set(content["binary_sensor"]) == set(FLAGS)
         assert set(content["button"]) == {"refresh"}
@@ -121,4 +123,6 @@ def test_translations_and_metadata():
     manifest = json.loads((ROOT / "manifest.json").read_text())
     assert manifest["domain"] == ROOT.name
     assert (ROOT / "brand" / "icon.png").is_file()
-    assert manifest["version"] == "1.0.0"
+    hacs = json.loads((ROOT.parents[1] / "hacs.json").read_text())
+    assert manifest["name"] == hacs["name"] == "ninebot-x3-ha"
+    assert manifest["version"] == "1.0.1"

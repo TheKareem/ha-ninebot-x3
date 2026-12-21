@@ -1,6 +1,6 @@
 {
   "domain": "segway_gt3",
-  "name": "Segway GT3 D",
+  "name": "ninebot-x3-ha",
   "bluetooth": [
     {
       "local_name": "03SDG*",
@@ -31,5 +31,5 @@
   "requirements": [
     "scootscoot==0.1.2"
   ],
-  "version": "1.0.0"
+  "version": "1.0.1"
 }

@@ -1,4 +1,4 @@
-"""Segway GT3 D local Bluetooth integration."""
+"""ninebot-x3-ha local Bluetooth integration for the Segway GT3 D."""
 
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant

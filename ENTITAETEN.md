@@ -1,4 +1,4 @@
-# Entitäten des Segway GT3 D
+# ninebot-x3-ha · Entitäten des Segway GT3 D
 
 Die Spalte „Aktiv“ bezeichnet die Voreinstellung bei der Einrichtung. Die stabilen Schlüssel sind der hintere Teil der Unique ID. Die sichtbaren Entity-IDs vergibt Home Assistant je nach Sprache und Gerätename. Fehlende Messungen erscheinen als nicht verfügbar. Hinweise zur Messgenauigkeit stehen in der [Anleitung](README.md#was-die-messwerte-bedeuten).
 
