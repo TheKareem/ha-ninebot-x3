@@ -17,9 +17,9 @@ from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.segway_gt3 import protocol
-from custom_components.segway_gt3.const import DOMAIN
-from custom_components.segway_gt3.diagnostics import async_get_config_entry_diagnostics
+from custom_components.ninebot_x3 import protocol
+from custom_components.ninebot_x3.const import DOMAIN
+from custom_components.ninebot_x3.diagnostics import async_get_config_entry_diagnostics
 
 SERIAL = "03SDH1234A0001"
 ADDRESS = "C0:FF:EE:00:00:01"

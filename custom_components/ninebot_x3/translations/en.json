@@ -48,6 +48,10 @@
         "menu_options": {
           "rescan": "Search again"
         }
+      },
+      "migrate": {
+        "title": "Transfer scooter · {suffix}",
+        "description": "This scooter is already configured under the previous domain. Confirm to transfer the saved BLE password, options, device and entities to ninebot_x3. The old entry will be replaced after a successful transfer. The scooter may be offline. Cancel to leave the old entry unchanged."
       }
     },
     "error": {
@@ -61,7 +65,8 @@
       "already_configured": "Scooter already configured.",
       "not_supported": "No connectable Ninebot X3 detected.",
       "reauth_successful": "Authentication successful.",
-      "reconfigure_successful": "Credentials updated."
+      "reconfigure_successful": "Credentials updated.",
+      "migration_missing": "The previous entry is no longer available. Restart setup."
     }
   },
   "options": {

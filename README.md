@@ -1,6 +1,6 @@
 # ninebot-x3-ha
 
-[Mit HACS installieren](#hacs) · [Manuelle Installation](#direkt-aus-dem-installationspaket) · [Alle Entitäten](ENTITAETEN.md) · [ESPHome-Beispiel](examples/esphome-bluetooth-proxy.yaml) · [Quellen](NOTICE.md)
+[Umstieg von 1.x](#umstieg-von-1x-auf-20) · [Mit HACS installieren](#hacs) · [Manuelle Installation](#direkt-aus-dem-installationspaket) · [Alle Entitäten](ENTITAETEN.md) · [ESPHome-Beispiel](examples/esphome-bluetooth-proxy.yaml) · [Quellen](NOTICE.md)
 
 Lokale Home-Assistant-Integration für **Segway und Ninebot X3**. Sie liest Scooter der dritten Generation über Bluetooth Low Energy aus. Das Fahrzeugmodell bestimmt den Leseplan. Die Anmeldung verwendet das vorhandene BLE-Passwort des Scooters. Im Betrieb ist keine Segway-Cloud erforderlich. Für die Erstinstallation und Updates wird üblicherweise Internetzugang benötigt.
 
@@ -21,7 +21,19 @@ Die Tabelle beschreibt den implementierten Leseplan. Bei den experimentellen Pro
 
 - Home Assistant verwaltet lokale Adapter und aktive ESPHome Bluetooth Proxys über die [Bluetooth-Integration](https://contributors.home-assistant.io/core/integrations/bluetooth/).
 - Es gibt Sensoren, Binärsensoren und eine Schaltfläche für die vollständige Abfrage. Die Integration koppelt keine neuen Geräte und sendet keine Befehle zum Steuern oder Verändern des Scooters.
-- Beim Update von 1.0.x bleiben die interne Kennung `segway_gt3`, die bisherigen Entitäts-IDs und das GT3-D-Profil erhalten. Der sichtbare Gerätename folgt dem erkannten oder gewählten Modell.
+
+## Umstieg von 1.x auf 2.0
+
+Ab Version 2.0 ist die interne Home-Assistant-Kennung `ninebot_x3`. Der Name in HACS bleibt **ninebot-x3-ha**. Wer noch keinen Scooter eingerichtet hat, kann direkt mit der [Installation](#installation) beginnen.
+
+**Vorhandene Scooter-Einträge vor dem Umstieg behalten.** Die neue Integration liest bei der Übernahme die gespeicherten Zugangsdaten und Optionen aus dem jeweiligen alten Eintrag.
+
+1. Sichere deine Home-Assistant-Konfiguration. Installiere das Update über HACS oder kopiere den neuen Ordner `custom_components/ninebot_x3`. Falls der alte Code-Ordner `custom_components/segway_gt3` noch vorhanden ist, verschiebe ihn aus `custom_components` in deine Sicherung. Bearbeite keine Dateien in `.storage`.
+2. Starte Home Assistant neu. Der alte Eintrag kann vorübergehend als nicht geladen erscheinen.
+3. Wähle **Einstellungen → Geräte & Dienste → Integration hinzufügen → ninebot-x3-ha**. Wähle den bisherigen Scooter und bestätige **Übernehmen**. Das funktioniert auch ohne Bluetooth-Empfang. Wiederhole die Übernahme für jeden weiteren Scooter.
+4. Prüfe deine Geräte und Automationen. Die Übernahme überträgt das BLE-Passwort, die Optionen, den Gerätenamen sowie bestehende Geräte- und Entitäts-IDs. Erst nach Einrichtung der Plattformen wird der alte Eintrag ersetzt. Die ID des Konfigurationseintrags ändert sich. Passe direkte Verweise auf diese ID oder auf die frühere Domain bei Bedarf an.
+
+Wenn du statt der Übernahme eine Passwortabfrage siehst, prüfe zuerst, ob du das richtige Fahrzeug ausgewählt hast und der bisherige Eintrag noch existiert. Abbrechen vor dem Bestätigen lässt ihn unverändert.
 
 ## Erneut suchen
 
@@ -35,7 +47,7 @@ Vorausgesetzt werden Home Assistant Core ab **2026.12.0**, die Bluetooth-Integra
 
 ### Direkt aus dem Installationspaket
 
-1. Lade den Quellcode über **Code → Download ZIP** herunter. Entpacke den Ordner `custom_components/segway_gt3` in den Ordner `custom_components` deines Home-Assistant-Konfigurationsverzeichnisses. Prüfe den Pfad `/config/custom_components/segway_gt3/manifest.json`.
+1. Lade den Quellcode über **Code → Download ZIP** herunter. Entpacke den Ordner `custom_components/ninebot_x3` in den Ordner `custom_components` deines Home-Assistant-Konfigurationsverzeichnisses. Prüfe den Pfad `/config/custom_components/ninebot_x3/manifest.json`.
 2. Starte Home Assistant vollständig neu.
 3. Schalte den Scooter ein und trenne andere aktive Bluetooth-Verbindungen zum Scooter. Öffne **Einstellungen → Geräte & Dienste**. Richte das entdeckte Gerät ein. Alternativ wähle **Integration hinzufügen → ninebot-x3-ha** und das Fahrzeug anhand der letzten vier Zeichen aus.
 4. Wähle die BLE-Generation entsprechend dem Feld `gen` deines Sitzungsexports. Die Vorgabe ist ein Modellvorschlag. Übernimm aus dem eigenen Sitzungsexport nur den Wert des Felds `password` ohne Anführungszeichen. Das Eingabefeld akzeptiert 32 Hexzeichen oder Base64 für 16 Byte. Home Assistant ermittelt die Adresse selbst. Die macOS-Geräte-UUID und die komplette JSON-Datei werden nicht benötigt.

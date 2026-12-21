@@ -15,6 +15,7 @@ from homeassistant.helpers import selector
 
 from . import protocol
 from .const import DEFAULTS, DOMAIN
+from .migration import MIGRATE_FROM, legacy_entries
 from .profiles import MODELS, NINEBOT_CUSTOM, NORDIC_UART, SERIAL, entry_model, identify
 
 RESCAN = "rescan"
@@ -68,7 +69,36 @@ class X3Flow(ConfigFlow, domain=DOMAIN):
         self._address = address
         await self.async_set_unique_id(name, raise_on_progress=not manual)
         self._abort_if_unique_id_configured(updates={CONF_ADDRESS: address})
+        previous = next((e for e in legacy_entries(self.hass) if e.unique_id == name), None)
+        if previous is not None:
+            self._previous_id = previous.entry_id
+            return await self.async_step_migrate()
         return await self.async_step_credentials()
+
+    async def async_step_migrate(self, user_input=None):
+        previous = next(
+            (
+                e
+                for e in legacy_entries(self.hass)
+                if e.entry_id == self._previous_id and e.unique_id == self._name
+            ),
+            None,
+        )
+        if previous is None:
+            return self.async_abort(reason="migration_missing")
+        if user_input is None:
+            return self.async_show_form(
+                step_id="migrate",
+                data_schema=vol.Schema({}),
+                description_placeholders={"suffix": self._name[-4:]},
+                last_step=True,
+            )
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(
+            title=previous.title,
+            data={**previous.data, MIGRATE_FROM: previous.entry_id},
+            options=dict(previous.options),
+        )
 
     def _available(self):
         configured = self._async_current_ids(include_ignore=False)
@@ -77,6 +107,9 @@ class X3Flow(ConfigFlow, domain=DOMAIN):
             name = candidate(info, manual=True)
             if name and name not in configured:
                 found[info.address] = name
+        for entry in legacy_entries(self.hass):
+            if entry.unique_id not in configured and entry.unique_id not in found.values():
+                found.setdefault(entry.data[CONF_ADDRESS], entry.unique_id)
         return found
 
     async def async_step_empty(self, user_input=None):

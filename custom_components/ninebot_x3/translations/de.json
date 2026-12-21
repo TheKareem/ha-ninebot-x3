@@ -48,6 +48,10 @@
         "menu_options": {
           "rescan": "Erneut suchen"
         }
+      },
+      "migrate": {
+        "title": "Scooter · {suffix} übernehmen",
+        "description": "Der Scooter ist unter der bisherigen Kennung eingerichtet. Beim Bestätigen übernimmt ninebot_x3 das gespeicherte BLE-Passwort, die Optionen, das Gerät und die Entitäten. Nach erfolgreicher Übernahme wird der alte Eintrag ersetzt. Der Scooter darf ausgeschaltet sein. Abbrechen lässt den alten Eintrag unverändert."
       }
     },
     "error": {
@@ -61,7 +65,8 @@
       "already_configured": "Dieser Scooter ist bereits eingerichtet.",
       "not_supported": "Kein verbindungsfähiger Ninebot X3 erkannt.",
       "reauth_successful": "Anmeldung erfolgreich.",
-      "reconfigure_successful": "Zugang aktualisiert."
+      "reconfigure_successful": "Zugang aktualisiert.",
+      "migration_missing": "Der bisherige Eintrag ist nicht mehr verfügbar. Starte die Einrichtung erneut."
     }
   },
   "options": {

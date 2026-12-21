@@ -1,6 +1,6 @@
 """Configuration shared by discovery and polling."""
 
-DOMAIN = "segway_gt3"
+DOMAIN = "ninebot_x3"
 DEFAULTS = {
     "parked_minutes": 10,
     "active_seconds": 120,

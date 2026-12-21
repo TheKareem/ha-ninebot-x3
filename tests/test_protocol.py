@@ -9,13 +9,13 @@ from unittest.mock import AsyncMock
 import pytest
 from test_integration import SERIAL, Session
 
-from custom_components.segway_gt3 import protocol
-from custom_components.segway_gt3.binary_sensor import FLAGS
-from custom_components.segway_gt3.profiles import MODELS, NAME, PREFIXES, entry_model, identify
-from custom_components.segway_gt3.registers import derived, unpack
-from custom_components.segway_gt3.sensor import MAIN, SECONDARY, descriptions_for
+from custom_components.ninebot_x3 import protocol
+from custom_components.ninebot_x3.binary_sensor import FLAGS
+from custom_components.ninebot_x3.profiles import MODELS, NAME, PREFIXES, entry_model, identify
+from custom_components.ninebot_x3.registers import derived, unpack
+from custom_components.ninebot_x3.sensor import MAIN, SECONDARY, descriptions_for
 
-ROOT = Path(__file__).parents[1] / "custom_components" / "segway_gt3"
+ROOT = Path(__file__).parents[1] / "custom_components" / "ninebot_x3"
 
 
 def test_key_and_device_validation():
@@ -123,11 +123,11 @@ def test_translations_and_metadata():
         assert set(content["button"]) == {"refresh"}
     assert (ROOT / "strings.json").read_bytes() == (ROOT / "translations/en.json").read_bytes()
     manifest = json.loads((ROOT / "manifest.json").read_text())
-    assert manifest["domain"] == ROOT.name
+    assert manifest["domain"] == ROOT.name == "ninebot_x3"
     assert (ROOT / "brand" / "icon.png").is_file()
     hacs = json.loads((ROOT.parents[1] / "hacs.json").read_text())
     assert manifest["name"] == hacs["name"] == "ninebot-x3-ha"
-    assert manifest["version"] == "1.1.0"
+    assert manifest["version"] == "2.0.0"
     assert {item["local_name"] for item in manifest["bluetooth"]} == {p + "*" for p in PREFIXES}
 
 
@@ -197,7 +197,7 @@ async def test_e3_only_reads_bms():
 def test_unrecognized_serial_needs_manual_selection_and_ble_hints():
     from types import SimpleNamespace
 
-    from custom_components.segway_gt3.config_flow import candidate
+    from custom_components.ninebot_x3.config_flow import candidate
 
     info = SimpleNamespace(
         name="1XYZG1234A1234", device=SimpleNamespace(name=None), connectable=True
