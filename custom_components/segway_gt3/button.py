@@ -7,7 +7,7 @@ from homeassistant.components.button import (
 )
 from homeassistant.const import EntityCategory
 
-from .entity import GT3Entity
+from .entity import X3Entity
 
 PARALLEL_UPDATES = 1
 
@@ -28,7 +28,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     )
 
 
-class Refresh(GT3Entity, ButtonEntity):
+class Refresh(X3Entity, ButtonEntity):
     @property
     def available(self):
         return (

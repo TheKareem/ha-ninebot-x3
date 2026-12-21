@@ -4,31 +4,49 @@
     "flow_title": "{name}",
     "step": {
       "user": {
-        "title": "GT3 D auswählen",
-        "description": "Wähle das Fahrzeug anhand der letzten vier Zeichen seiner Seriennummer. Die Adresse kommt vom Bluetooth-Adapter in Home Assistant.",
+        "title": "Ninebot X3 auswählen",
+        "description": "Wähle deinen Scooter anhand der letzten vier Zeichen der Seriennummer. Fehlt er, wähle „Erneut suchen“ und bestätige. Prüfe bei unbekanntem Modell den BLE-Namen vor der Anmeldung.",
         "data": {
           "address": "Fahrzeug"
         }
       },
       "credentials": {
-        "title": "GT3 D · {suffix} verbinden",
-        "description": "Gib das vorhandene BLE-Passwort des Scooters ein (32 Hexzeichen oder Base64). Schließe andere verbundene Apps. Home Assistant prüft den Zugang mit einer Messung. Die Kopplung bleibt erhalten.",
+        "title": "{model} · {suffix} verbinden",
+        "description": "Gib das vorhandene BLE-Passwort des Scooters ein (32 Hexzeichen oder Base64). Schließe andere verbundene Apps. Home Assistant prüft den Zugang mit einer Messung. Die Kopplung bleibt erhalten. Wähle die BLE-Generation aus deinem Passwort-Export. Sie kann von der Fahrzeuggeneration abweichen.",
         "data": {
-          "password": "BLE-Passwort"
+          "password": "BLE-Passwort",
+          "generation": "BLE-Protokoll",
+          "profile": "Scooter-Modell"
         }
       },
       "reauth_confirm": {
-        "title": "GT3 D · {suffix} erneut anmelden",
-        "description": "Gib das vorhandene BLE-Passwort des Scooters ein (32 Hexzeichen oder Base64). Schließe andere verbundene Apps. Home Assistant prüft den Zugang mit einer Messung. Die Kopplung bleibt erhalten.",
+        "title": "{model} · {suffix} erneut anmelden",
+        "description": "Gib das vorhandene BLE-Passwort des Scooters ein (32 Hexzeichen oder Base64). Schließe andere verbundene Apps. Home Assistant prüft den Zugang mit einer Messung. Die Kopplung bleibt erhalten. Wähle die BLE-Generation aus deinem Passwort-Export. Sie kann von der Fahrzeuggeneration abweichen.",
         "data": {
-          "password": "BLE-Passwort"
+          "password": "BLE-Passwort",
+          "generation": "BLE-Protokoll"
         }
       },
       "reconfigure": {
-        "title": "Zugang für GT3 D · {suffix} aktualisieren",
-        "description": "Gib das vorhandene BLE-Passwort des Scooters ein (32 Hexzeichen oder Base64). Schließe andere verbundene Apps. Home Assistant prüft den Zugang mit einer Messung. Die Kopplung bleibt erhalten.",
+        "title": "Zugang für {model} · {suffix} aktualisieren",
+        "description": "Gib das vorhandene BLE-Passwort des Scooters ein (32 Hexzeichen oder Base64). Schließe andere verbundene Apps. Home Assistant prüft den Zugang mit einer Messung. Die Kopplung bleibt erhalten. Wähle die BLE-Generation aus deinem Passwort-Export. Sie kann von der Fahrzeuggeneration abweichen.",
         "data": {
-          "password": "BLE-Passwort"
+          "password": "BLE-Passwort",
+          "generation": "BLE-Protokoll"
+        }
+      },
+      "empty": {
+        "title": "Kein neuer Scooter gefunden",
+        "description": "Schalte den Scooter ein, trenne andere Bluetooth-Apps und prüfe den aktiven Adapter oder Proxy. Du kannst hier beliebig oft neu suchen. Bereits eingerichtete Scooter werden ausgeblendet.",
+        "menu_options": {
+          "rescan": "Erneut suchen"
+        }
+      },
+      "scan_failed": {
+        "title": "Bluetooth-Suche unterbrochen",
+        "description": "Prüfe den Bluetooth-Adapter oder Proxy und starte die Suche erneut.",
+        "menu_options": {
+          "rescan": "Erneut suchen"
         }
       }
     },
@@ -41,8 +59,7 @@
     },
     "abort": {
       "already_configured": "Dieser Scooter ist bereits eingerichtet.",
-      "no_devices_found": "Kein neuer GT3 D gefunden. Scooter einschalten, andere Apps trennen und aktiven Bluetooth-Proxy prüfen.",
-      "not_supported": "Kein unterstützter GT3 D.",
+      "not_supported": "Kein verbindungsfähiger Ninebot X3 erkannt.",
       "reauth_successful": "Anmeldung erfolgreich.",
       "reconfigure_successful": "Zugang aktualisiert."
     }
@@ -68,6 +85,17 @@
         "unknown": "Unbekannt · Ladeschätzung aus",
         "positive": "Positiv beim Laden",
         "negative": "Negativ beim Laden"
+      }
+    },
+    "scooter": {
+      "options": {
+        "rescan": "Erneut suchen"
+      }
+    },
+    "generation": {
+      "options": {
+        "gen2": "Gen2",
+        "gen3": "Gen3"
       }
     }
   },
@@ -486,6 +514,27 @@
       },
       "first_error_code": {
         "name": "Fehlercode bei Verbindungsbeginn"
+      },
+      "cell_14": {
+        "name": "Zellgruppe 14"
+      },
+      "cell_15": {
+        "name": "Zellgruppe 15"
+      },
+      "cell_16": {
+        "name": "Zellgruppe 16"
+      },
+      "cell_17": {
+        "name": "Zellgruppe 17"
+      },
+      "cell_18": {
+        "name": "Zellgruppe 18"
+      },
+      "cell_19": {
+        "name": "Zellgruppe 19"
+      },
+      "cell_20": {
+        "name": "Zellgruppe 20"
       }
     },
     "binary_sensor": {

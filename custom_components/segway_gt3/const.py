@@ -1,7 +1,6 @@
 """Configuration shared by discovery and polling."""
 
 DOMAIN = "segway_gt3"
-MODEL = "Segway GT3 D"
 DEFAULTS = {
     "parked_minutes": 10,
     "active_seconds": 120,

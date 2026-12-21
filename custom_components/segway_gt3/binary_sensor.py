@@ -7,7 +7,7 @@ from homeassistant.components.binary_sensor import (
 )
 from homeassistant.const import EntityCategory
 
-from .entity import GT3Entity
+from .entity import X3Entity
 
 PARALLEL_UPDATES = 0
 FLAGS = {
@@ -23,7 +23,7 @@ FLAGS = {
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = entry.runtime_data
     async_add_entities(
-        GT3Binary(
+        X3Binary(
             coordinator,
             BinarySensorEntityDescription(
                 key=key,
@@ -33,11 +33,13 @@ async def async_setup_entry(hass, entry, async_add_entities):
             ),
         )
         for key, dc in FLAGS.items()
-        if key != "charging" or coordinator.options["charge_sign"] != "unknown"
+        if (key != "maintenance" or coordinator.model.key == "gt3_d")
+        and (key in ("in_range", "last_poll_ok") or coordinator.model.key != "e3")
+        and (key != "charging" or coordinator.options["charge_sign"] != "unknown")
     )
 
 
-class GT3Binary(GT3Entity, BinarySensorEntity):
+class X3Binary(X3Entity, BinarySensorEntity):
     @property
     def is_on(self):
         return self.coordinator.data.get(self.entity_description.key)

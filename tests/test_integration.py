@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from time import monotonic
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from homeassistant import bootstrap, config_entries, loader
@@ -75,14 +75,29 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
     monkeypatch.setattr(bluetooth, "async_ble_device_from_address", resolve)
     monkeypatch.setattr(bluetooth, "async_register_callback", subscribe)
     monkeypatch.setattr(bluetooth, "async_track_unavailable", subscribe)
-    monkeypatch.setattr(bluetooth, "async_discovered_service_info", lambda *a, **kw: [info])
+    sightings = Mock(return_value=[])
+    scan = AsyncMock()
+    monkeypatch.setattr(bluetooth, "async_request_active_scan", scan)
+    monkeypatch.setattr(bluetooth, "async_discovered_service_info", sightings)
     try:
         cfg = hass.config_entries
         blocked = SimpleNamespace(**(vars(info) | {"connectable": False}))
         reject = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=blocked)
         assert reject["reason"] == "not_supported"
         manual = await cfg.flow.async_init(DOMAIN, context={"source": "user"})
-        assert manual["step_id"] == "user"
+        assert manual["type"] == "menu" and manual["step_id"] == "empty"
+        retry = {"next_step_id": "rescan"}
+        scan.side_effect = TimeoutError
+        failed = await cfg.flow.async_configure(manual["flow_id"], retry.copy())
+        assert failed["step_id"] == "scan_failed"
+        scan.side_effect = None
+        again = await cfg.flow.async_configure(manual["flow_id"], retry.copy())
+        assert again["step_id"] == "empty" and again["flow_id"] == manual["flow_id"]
+        sightings.return_value = [info]
+        manual = await cfg.flow.async_configure(manual["flow_id"], retry.copy())
+        assert manual["step_id"] == "user" and scan.await_count == 4
+        manual = await cfg.flow.async_configure(manual["flow_id"], {"address": "rescan"})
+        assert manual["step_id"] == "user" and scan.await_count == 5
         selected = await cfg.flow.async_configure(manual["flow_id"], {"address": ADDRESS})
         assert selected["step_id"] == "credentials"
         cfg.flow.async_abort(manual["flow_id"])
@@ -185,7 +200,34 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         assert result["reason"] == "reconfigure_successful"
         await hass.async_block_till_done()
         assert entry.runtime_data.key == bytes(reversed(range(16)))
+        # A configured GT3 D stays registered while a second scooter appears later.
+        manual = await cfg.flow.async_init(DOMAIN, context={"source": "user"})
+        assert manual["step_id"] == "empty"
+        f3_serial = "1EFDA1234A5678"
+        f3_address = "C0:FF:EE:00:00:02"
+        f3_radio = SimpleNamespace(name=f3_serial, address=f3_address)
+        second_info = SimpleNamespace(
+            **(vars(info) | {"name": f3_serial, "device": f3_radio, "address": f3_address})
+        )
+        sightings.return_value = [info, second_info]
+        found = await cfg.flow.async_configure(manual["flow_id"], retry.copy())
+        assert found["step_id"] == "user"
+        auth = await cfg.flow.async_configure(found["flow_id"], {"address": f3_address})
+        assert auth["description_placeholders"]["model"] == "Ninebot F3 / F3 Pro"
+        session.serial = f3_serial
+        resolve.return_value = f3_radio
+        latest.return_value = second_info
+        result = await cfg.flow.async_configure(
+            auth["flow_id"], {"password": bytes(range(16)).hex()}
+        )
+        assert result["type"] == "create_entry"
+        second = result["result"]
+        await hass.async_block_till_done()
+        assert second.data["generation"] == "gen3" and second.data["profile"] == "f3"
+        assert second.runtime_data.data["bms1_rbmssoc"] == 95
+        assert entry.runtime_data.model.key == "gt3_d" and entry.unique_id == SERIAL
+        assert await cfg.async_unload(second.entry_id)
         assert await cfg.async_unload(entry.entry_id)
-        assert len(subscriptions) == 6 and all(cb.called for cb in subscriptions)
+        assert len(subscriptions) == 8 and all(cb.called for cb in subscriptions)
     finally:
         await hass.async_stop(force=True)

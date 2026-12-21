@@ -5,7 +5,8 @@ async def async_get_config_entry_diagnostics(hass, entry):
     coordinator = entry.runtime_data
     values = coordinator.data
     return {
-        "profile": "gt3_d",
+        "profile": coordinator.model.key,
+        "generation": coordinator.generation,
         "options": coordinator.options,
         "second_battery_seen": coordinator.has_second,
         "state": {

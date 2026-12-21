@@ -6,8 +6,9 @@ from homeassistant.components.sensor import SensorStateClass as SC
 from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 
-from .entity import GT3Entity
-from .registers import BASIC, EXTRA, FIELDS, SECOND, VERSIONS, metric_id
+from .entity import X3Entity
+from .profiles import GT3_D
+from .registers import FIELDS, SECOND, VERSIONS, metric_id
 
 PARALLEL_UPDATES = 0
 CLASSES = {
@@ -87,35 +88,52 @@ def registers(specs):
             )
 
 
-MAIN = (
-    *registers(BASIC + EXTRA),
-    *(describe(f"cell_{i:02}", "V", diagnostic=True) for i in range(1, 14)),
-    *(describe(f"probe_{i}", "°C", diagnostic=True, enabled=i not in (4, 8)) for i in range(1, 9)),
-    describe("cell_min", "V"),
-    describe("cell_max", "V"),
-    describe("cell_delta", "mV"),
-    describe("cell_sum", "V", diagnostic=True),
-    describe("cell_difference", "mV", diagnostic=True),
-    describe("temp_min", "°C"),
-    describe("temp_max", "°C"),
-    describe("bms1_power", "W"),
-    describe("first_error_code", diagnostic=True, enabled=False, icon="mdi:counter"),
-    describe("rssi", "dBm", diagnostic=True),
-    describe("last_seen", dc=DC.TIMESTAMP, diagnostic=True),
-    describe("last_success", dc=DC.TIMESTAMP, diagnostic=True),
-    describe("failures", diagnostic=True, icon="mdi:counter"),
-    describe("status", dc=DC.ENUM, diagnostic=True, options=STATUS, icon="mdi:bluetooth"),
-)
+def descriptions_for(model):
+    return (
+        *registers(model.basic + model.extra),
+        *(describe(f"cell_{i:02}", "V", diagnostic=True) for i in range(1, model.cells + 1)),
+        *(
+            describe(f"probe_{i}", "°C", diagnostic=True, enabled=i not in (4, 8))
+            for i in range(1, 9)
+        ),
+        *(
+            (
+                describe("cell_min", "V"),
+                describe("cell_max", "V"),
+                describe("cell_delta", "mV"),
+                describe("cell_sum", "V", diagnostic=True),
+                describe("cell_difference", "mV", diagnostic=True),
+            )
+            if model.cells
+            else ()
+        ),
+        describe("temp_min", "°C"),
+        describe("temp_max", "°C"),
+        describe("bms1_power", "W"),
+        *(
+            (describe("first_error_code", diagnostic=True, enabled=False, icon="mdi:counter"),)
+            if model.key != "e3"
+            else ()
+        ),
+        describe("rssi", "dBm", diagnostic=True),
+        describe("last_seen", dc=DC.TIMESTAMP, diagnostic=True),
+        describe("last_success", dc=DC.TIMESTAMP, diagnostic=True),
+        describe("failures", diagnostic=True, icon="mdi:counter"),
+        describe("status", dc=DC.ENUM, diagnostic=True, options=STATUS, icon="mdi:bluetooth"),
+    )
+
+
+MAIN = descriptions_for(GT3_D)
 SECONDARY = (*registers(SECOND), describe("bms2_power", "W"))
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = entry.runtime_data
-    descriptions = list(MAIN)
-    if coordinator.options["charge_sign"] != "unknown":
+    descriptions = list(descriptions_for(coordinator.model))
+    if coordinator.model.key != "e3" and coordinator.options["charge_sign"] != "unknown":
         descriptions.append(describe("charge_power", "W"))
-    async_add_entities(GT3Sensor(coordinator, d) for d in descriptions)
-    if coordinator.options["second_battery"]:
+    async_add_entities(X3Sensor(coordinator, d) for d in descriptions)
+    if coordinator.model.key == "gt3_d" and coordinator.options["second_battery"]:
         added = False
 
         @callback
@@ -123,13 +141,13 @@ async def async_setup_entry(hass, entry, async_add_entities):
             nonlocal added
             if coordinator.has_second and not added:
                 added = True
-                async_add_entities(GT3Sensor(coordinator, d) for d in SECONDARY)
+                async_add_entities(X3Sensor(coordinator, d) for d in SECONDARY)
 
         entry.async_on_unload(coordinator.async_add_listener(add_secondary))
         add_secondary()
 
 
-class GT3Sensor(GT3Entity, SensorEntity):
+class X3Sensor(X3Entity, SensorEntity):
     @property
     def native_value(self):
         return self.coordinator.data.get(self.entity_description.key)

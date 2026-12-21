@@ -19,11 +19,12 @@ from homeassistant.util import dt as dt_util
 
 from . import protocol
 from .const import DEFAULTS, DOMAIN
+from .profiles import entry_model
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class GT3Coordinator(DataUpdateCoordinator[dict]):
+class X3Coordinator(DataUpdateCoordinator[dict]):
     def __init__(self, hass, entry):
         super().__init__(
             hass,
@@ -34,6 +35,8 @@ class GT3Coordinator(DataUpdateCoordinator[dict]):
             always_update=False,
         )
         self.options = {**DEFAULTS, **entry.options}
+        self.model = entry_model(entry)
+        self.generation = entry.data.get("generation", self.model.generation)
         self.address = entry.data[CONF_ADDRESS]
         self.name_ble = entry.unique_id
         self.key = bytes.fromhex(entry.data[CONF_PASSWORD])
@@ -74,7 +77,7 @@ class GT3Coordinator(DataUpdateCoordinator[dict]):
     def _arrived(self, info, change):
         if self._absent and not self._blocked and not self._lock.locked():
             self.config_entry.async_create_background_task(
-                self.hass, self.async_request_refresh(), "GT3 D arrival"
+                self.hass, self.async_request_refresh(), "Ninebot X3 arrival"
             )
 
     @callback
@@ -82,7 +85,7 @@ class GT3Coordinator(DataUpdateCoordinator[dict]):
         if not self._lock.locked():
             self._absent = True
             self.config_entry.async_create_background_task(
-                self.hass, self.async_request_refresh(), "GT3 D departure"
+                self.hass, self.async_request_refresh(), "Ninebot X3 departure"
             )
 
     async def async_shutdown(self):
@@ -147,11 +150,13 @@ class GT3Coordinator(DataUpdateCoordinator[dict]):
                 device,
                 self.name_ble,
                 self.key,
+                model=self.model,
+                generation=self.generation,
                 full=full,
                 secondary=self.options["second_battery"],
                 charge_sign=self.options["charge_sign"],
             ),
-            "GT3 D telemetry",
+            "Ninebot X3 telemetry",
         )
         try:
             snapshot = await self._active_task
@@ -159,7 +164,7 @@ class GT3Coordinator(DataUpdateCoordinator[dict]):
             self._state = "invalid_auth"
             self._blocked = True
             self.data = self._status(info)
-            raise ConfigEntryAuthFailed("GT3 D BLE authentication failed") from None
+            raise ConfigEntryAuthFailed("Ninebot X3 BLE authentication failed") from None
         except (
             sc.ScootScootError,
             protocol.NoMeasurements,
@@ -171,7 +176,7 @@ class GT3Coordinator(DataUpdateCoordinator[dict]):
             self._due = monotonic() + min(300, 30 * 2 ** min(4, self._errors - 1))
             self._state = "busy" if isinstance(exc, sc.VehicleBusy) else "failed"
             if self._errors == 1:
-                _LOGGER.debug("GT3 D poll failed (%s)", type(exc).__name__)
+                _LOGGER.debug("Ninebot X3 poll failed (%s)", type(exc).__name__)
             return self._status(info)
         finally:
             self._active_task = None
@@ -196,4 +201,4 @@ class GT3Coordinator(DataUpdateCoordinator[dict]):
         return self._fast | self._detail | self._status(info)
 
 
-type GT3Entry = ConfigEntry[GT3Coordinator]
+type X3Entry = ConfigEntry[X3Coordinator]

@@ -2,25 +2,43 @@
 
 [Mit HACS installieren](#hacs) · [Manuelle Installation](#direkt-aus-dem-installationspaket) · [Alle Entitäten](ENTITAETEN.md) · [ESPHome-Beispiel](examples/esphome-bluetooth-proxy.yaml) · [Quellen](NOTICE.md)
 
-Diese eigenständige Integration liest einen Segway SuperScooter **GT3 D** über Bluetooth Low Energy aus. Die Gen2-Anmeldung verwendet das vorhandene BLE-Passwort. Im Betrieb brauchen weder Home Assistant noch der Scooter eine Segway-Cloud-Verbindung. Für den erstmaligen Download der Python-Abhängigkeiten und HACS-Updates ist üblicherweise Internetzugang nötig.
+Lokale Home-Assistant-Integration für **Segway und Ninebot X3**. Sie liest Scooter der dritten Generation über Bluetooth Low Energy aus. Das Fahrzeugmodell bestimmt den Leseplan. Die Anmeldung verwendet das vorhandene BLE-Passwort des Scooters. Im Betrieb ist keine Segway-Cloud erforderlich. Für die Erstinstallation und Updates wird üblicherweise Internetzugang benötigt.
 
-### Was du bekommst
+## Modelle und Teststand
 
-- Automatische Erkennung für die 14-stelligen BLE-Namen mit `03SDH` (am GT3 D erprobt) und `03SDG` (veröffentlichtes Profil). Die Einrichtung prüft die Seriennummer und liest einen Messwert. Andere Modelle wie GT3 Pro werden nicht unterstützt.
-- Ein Gerät mit Sensoren, Binärsensoren und einer Schaltfläche für die vollständige Abfrage. Die 121 Basiseinträge umfassen 60 standardmäßig aktive Entitäten. Diagnose-Rohwerte und ungeprüfte Felder lassen sich einzeln aktivieren.
-- Deutsche und englische Oberfläche, konfigurierbare Intervalle, lokale und entfernte Bluetooth-Adapter über [Home Assistants Bluetooth-Verwaltung](https://contributors.home-assistant.io/core/integrations/bluetooth/).
-- Die Integration sendet Anmelde- und Leseanfragen. Sie registriert kein neues Passwort, ändert keine Fahrzeugeinstellungen und enthält keine Fahr-, Sperr- oder Firmwarebefehle.
+| Profil | Automatische Erkennung über BLE-Namensanfang | Zellgruppen | Basisentitäten | Stand |
+|---|---|---:|---:|---|
+| GT3 D | `03SD` | 13 | 121 | Direkt am Fahrzeug mit `03SDH` erprobt |
+| GT3 | `03SE` | 13 | 60 | Experimentell |
+| GT3 Pro | `03GG` | 20 | 70 | 40-Byte-Zellblock nach scootscoot, simuliert |
+| F3 / F3 Pro | `1EFE`, `1EFD`, `1EFK`, `1EFJ` | 13 | 60 | Experimentell |
+| MAX G3 / G3 Plus | `1CGA`, `1CGB`, `1CGI` | 13 | 60 | Experimentell, BMS 0x07 oder 0x22 |
+| ZT3 Pro | `1K1E`, `1K1D`, `1K1I` | 13 | 60 | Experimentell |
+| E3 / E3 Pro | Manuelle Profilwahl | – | 24 | Experimentell, nur Akku und Verbindungsdaten |
+| Weitere X3-Varianten | Manuelle Profilwahl | – | 42 | Experimentelles Basisprofil ohne feste Zellzahl |
+
+Die Tabelle beschreibt den implementierten Leseplan. Bei den experimentellen Profilen stehen eine Anmeldung am jeweiligen Fahrzeug und die Prüfung von Registerbelegung, Zellzahl und Einheiten noch aus. Datenumfang und BLE-Namen können je nach Land und Firmware abweichen. Die Präfixe sind Hinweise aus den [Modellquellen](NOTICE.md). Die Einrichtung prüft die Seriennummer und verlangt eine plausible Antwort auf eine Leseanfrage.
+
+- Home Assistant verwaltet lokale Adapter und aktive ESPHome Bluetooth Proxys über die [Bluetooth-Integration](https://contributors.home-assistant.io/core/integrations/bluetooth/).
+- Es gibt Sensoren, Binärsensoren und eine Schaltfläche für die vollständige Abfrage. Die Integration koppelt keine neuen Geräte und sendet keine Befehle zum Steuern oder Verändern des Scooters.
+- Beim Update von 1.0.x bleiben die interne Kennung `segway_gt3`, die bisherigen Entitäts-IDs und das GT3-D-Profil erhalten. Der sichtbare Gerätename folgt dem erkannten oder gewählten Modell.
+
+## Erneut suchen
+
+Öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen → ninebot-x3-ha**. Wenn Home Assistant keinen neuen Kandidaten im Bluetooth-Cache hat, fordert die Integration eine aktive Suche von acht Sekunden an. Bei leerem Ergebnis oder einem Zeitlimit bleibt der Dialog geöffnet. Wähle **Erneut suchen**. Bei mehreren Geräten kannst du die Suche auch über den letzten Eintrag in der Auswahlliste wiederholen. Bereits konfigurierte Scooter werden ausgeblendet. Für einen schon eingerichteten Scooter verwende die Schaltfläche **Alle Messwerte aktualisieren** auf der Geräteseite.
+
+Schalte den Scooter ein, trenne andere Bluetooth-Apps und stelle sicher, dass ein aktiver Adapter oder Proxy in Reichweite ist. Bei unbekanntem Präfix bietet die manuelle Suche auch Geräte mit 12 bis 14 Großbuchstaben oder Ziffern im Namen und passendem Hersteller- oder UART-Hinweis an. Prüfe das Fahrzeug vor der Eingabe des Passworts. Eine UART-Kennung allein identifiziert keinen Scooter.
 
 ## Installation
 
-Vorausgesetzt werden Home Assistant Core ab **2026.12.0**, die Bluetooth-Integration mit mindestens einem verbindungsfähigen Adapter und ein vorhandenes 16-Byte-Gen2-Passwort. Getestet mit Home Assistant Core 2026.12.3 und Python 3.14. Es ist kein zusätzliches Python-Skript auf dem ESP erforderlich.
+Vorausgesetzt werden Home Assistant Core ab **2026.12.0**, die Bluetooth-Integration mit mindestens einem verbindungsfähigen Adapter und ein vorhandenes 16-Byte-BLE-Passwort. Getestet mit Home Assistant Core 2026.12.3 und Python 3.14. Es ist kein zusätzliches Python-Skript auf dem ESP erforderlich.
 
 ### Direkt aus dem Installationspaket
 
 1. Lade den Quellcode über **Code → Download ZIP** herunter. Entpacke den Ordner `custom_components/segway_gt3` in den Ordner `custom_components` deines Home-Assistant-Konfigurationsverzeichnisses. Prüfe den Pfad `/config/custom_components/segway_gt3/manifest.json`.
 2. Starte Home Assistant vollständig neu.
 3. Schalte den Scooter ein und trenne andere aktive Bluetooth-Verbindungen zum Scooter. Öffne **Einstellungen → Geräte & Dienste**. Richte das entdeckte Gerät ein. Alternativ wähle **Integration hinzufügen → ninebot-x3-ha** und das Fahrzeug anhand der letzten vier Zeichen aus.
-4. Übernimm aus dem eigenen Sitzungsexport nur den Wert des Felds `password` ohne Anführungszeichen. Das Eingabefeld akzeptiert 32 Hexzeichen oder Base64 für 16 Byte. Home Assistant ermittelt die Adresse selbst. Die macOS-Geräte-UUID und die komplette JSON-Datei werden nicht benötigt.
+4. Wähle die BLE-Generation entsprechend dem Feld `gen` deines Sitzungsexports. Die Vorgabe ist ein Modellvorschlag. Übernimm aus dem eigenen Sitzungsexport nur den Wert des Felds `password` ohne Anführungszeichen. Das Eingabefeld akzeptiert 32 Hexzeichen oder Base64 für 16 Byte. Home Assistant ermittelt die Adresse selbst. Die macOS-Geräte-UUID und die komplette JSON-Datei werden nicht benötigt.
 5. Prüfe nach der ersten Abfrage **Akkustand**, **Akkuspannung**, **Zellspannungsdifferenz** und den Zeitstempel der letzten erfolgreichen Abfrage. Unter **Konfigurieren** kannst du Intervalle und optionale Messungen anpassen.
 
 Das Passwort wird wie andere Zugangsdaten im lokalen Konfigurationseintrag gespeichert. Beschränke den Zugriff auf `.storage` und schütze die Backups. Teile weder den Sitzungsexport noch Konfigurationseinträge in einem Issue. Die integrierte Diagnose enthält nur Statusdaten, Optionen und Feldnamen. Über **Neu konfigurieren** lässt sich ein geändertes Passwort erneut prüfen.
@@ -48,10 +66,12 @@ Der [ESPHome Bluetooth Proxy](https://esphome.io/components/bluetooth_proxy/) be
 
 ## Was die Messwerte bedeuten
 
+Die folgenden Beobachtungen beziehen sich auf das erprobte GT3-D-Profil. Der Funktionsumfang anderer Modelle steht oben.
+
 | Bereich | Auswertung |
 |---|---|
 | Hauptakku | Der Hauptsensor liest den BMS-Wert 0x8F. Der separate VCU-Wert 0x55 kann direkt nach dem Verbindungsaufbau abweichen. Die Integration liest bei mehr als fünf Prozentpunkten Abweichung oder bei einem Fehlercode nach zwei Sekunden erneut VCU-Akku, Reichweite und Fehlercode. |
-| Zellen | 13 Spannungen aus demselben Block. Minimum, Maximum, Summe und Differenz erscheinen nur bei 13 plausiblen Gruppen. Die Differenz zur Packspannung ist vorzeichenbehaftet. |
+| Zellen | Die Zellspannungen stammen aus einem Block. Zusammenfassungen erscheinen nur bei vollständig plausiblen 13 bzw. 20 Zellgruppen. Die Differenz zur Packspannung ist vorzeichenbehaftet. |
 | Temperaturen | Acht BMS-Plätze, davon im Test sechs gültig. 4 und 8 lieferten 255 und sind voreingestellt deaktiviert. Die Temperatur des Steuergeräts kommt aus der VCU. |
 | Fahrdaten | Kilometerstand, Geschwindigkeit, geschätzte Reichweite, Betriebs- und Fahrzeit folgen dem GT3-D-Profil. Die Reichweite schwankt auch im Stand. Rohwerte von Fahrt und Modi sind optional. |
 | Leistung | Die Akkuleistung ist Spannung mal vorzeichenbehaftetem Strom. Um die geschätzte Ladeleistung und den Binärsensor für das Laden zu erhalten, während einer echten Ladung im Stand manuell aktualisieren und das gemessene Stromvorzeichen in den Optionen wählen. Erst oberhalb von 0,15 A in Laderichtung gilt Laden als aktiv. Bei Bewegung oder unbekannter Geschwindigkeit bleibt die Schätzung unverfügbar. Die Netzleistung des Ladegeräts ist damit nicht messbar. |

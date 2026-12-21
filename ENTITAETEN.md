@@ -1,4 +1,6 @@
-# ninebot-x3-ha · Entitäten des Segway GT3 D
+# ninebot-x3-ha · Entitäten nach Modell
+
+Die folgende Tabelle beschreibt das vollständige GT3-D-Profil. [Die Modellübersicht](README.md#modelle-und-teststand) nennt die jeweiligen Teilmengen und den Teststand. Die Basismodelle verwenden nur ausgewählte VCU- und BMS-Register und die Verbindungsdiagnose. Beim GT3 Pro kommen die Zellgruppen 14 bis 20 mit den Schlüsseln `cell_14` bis `cell_20` aus BMS1 0xA0 hinzu. Alle sieben sind standardmäßig eingeschaltet. E3 und das allgemeine Profil stellen keine Zellspannungen bereit. Die Zusatzakkuprüfung ist auf das GT3-D-Profil beschränkt.
 
 Die Spalte „Aktiv“ bezeichnet die Voreinstellung bei der Einrichtung. Die stabilen Schlüssel sind der hintere Teil der Unique ID. Die sichtbaren Entity-IDs vergibt Home Assistant je nach Sprache und Gerätename. Fehlende Messungen erscheinen als nicht verfügbar. Hinweise zur Messgenauigkeit stehen in der [Anleitung](README.md#was-die-messwerte-bedeuten).
 

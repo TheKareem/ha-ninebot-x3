@@ -4,8 +4,13 @@ Die Home-Assistant-Komponente steht unter der MIT-Lizenz. Es gibt keine Verbindu
 
 - [BobMcGlobus/ha-ninebot](https://github.com/BobMcGlobus/ha-ninebot) war Ausgangspunkt für die Untersuchung der Home-Assistant-Architektur.
 - [trycom-3008/segway-monitor](https://github.com/trycom-3008/segway-monitor) diente als Quelle für das GT3-D-Profil, die Registerzuordnung und das Namensmuster 03SDG. Der lokale Test ergänzte die Variante 03SDH, die 13 Zellgruppen und den Vergleich der BMS-Firmwareanzeige. Die Registerliste enthält auch Felder, deren Bedeutung am konkreten Fahrzeug noch offen ist.
-- [scootscoot](https://github.com/andyshinn/scootscoot) übernimmt den BLE-Transport und die Gen2-Anmeldung als separat installierte Python-Abhängigkeit. Siehe auch [scootscoot-ha](https://github.com/andyshinn/scootscoot-ha).
+- [scootscoot](https://github.com/andyshinn/scootscoot) übernimmt den BLE-Transport und die Anmeldung mit Gen2 oder Gen3 als separat installierte Python-Abhängigkeit. Siehe auch [scootscoot-ha](https://github.com/andyshinn/scootscoot-ha).
 - [Protokolldokumentation](https://nootnooot.codeberg.page/segway-ninebot-ble/) und [CLI](https://codeberg.org/NootNooot/segway-ninebot-ble-cli) von NootNooot dienten als Referenz für Gen2 und das lokale Passwortformat. Die CLI wird zur Laufzeit nicht benötigt.
+
+## Modellquellen
+
+- Die [EU-Erklärungen für GT3](https://assets.segway-cdn.com/EU-DoC/Multi-language-EU-DoC/GT3-EU-DOC.pdf), [GT3 Pro](https://assets.segway-cdn.com/EU-DoC/Multi-language-EU-DoC/GT3-Pro-EU-DOC.pdf), [F3 und F3 Pro](https://assets.segway-cdn.com/EU-DoC/Multi-language-EU-DoC/F3-F3-Pro-EU-DOC.pdf), [ZT3 Pro](https://assets.segway-cdn.com/EU-DoC/Multi-language-EU-DoC/ZT3-Pro-E-D-I-EU-DOC.pdf) und [MAX G3](https://boardshop.no/media/multicase/documents/segway/coc_max_g3-d.pdf) liefern die Präfixe der Seriennummern. Ob ein Fahrzeug sie über BLE ausstrahlt, hängt von seiner Firmware ab.
+- Die Zuordnung von Modulen orientiert sich an [boards.json der BLE-CLI](https://codeberg.org/NootNooot/segway-ninebot-ble-cli/src/branch/main/boards.json). Die verkürzten Abfragepläne verwenden die gemeinsamen Register aus dem GT3-D-Katalog. Weitere Anhaltspunkte sind die [F3- und MAX-G3-Erfahrungen](https://github.com/BobMcGlobus/ha-ninebot#model-support) und das [GT3-Pro-Profil](https://github.com/andyshinn/scootscoot/blob/main/src/scootscoot/profiles/gt3_pro.py). Die Quellen belegen keinen vollständigen Test dieser Integration auf diesen Modellen.
 
 ## Lizenzhinweis für die Registerquelle
 

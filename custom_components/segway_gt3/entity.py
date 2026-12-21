@@ -3,10 +3,10 @@
 from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, MODEL
+from .const import DOMAIN
 
 
-class GT3Entity(CoordinatorEntity):
+class X3Entity(CoordinatorEntity):
     _attr_has_entity_name = True
 
     def __init__(self, coordinator, description):
@@ -17,8 +17,8 @@ class GT3Entity(CoordinatorEntity):
             identifiers={(DOMAIN, coordinator.name_ble)},
             connections={(CONNECTION_BLUETOOTH, coordinator.address)},
             manufacturer="Segway",
-            model="SuperScooter GT3 D",
-            name=f"{MODEL} · {coordinator.name_ble[-4:]}",
+            model=coordinator.model.label,
+            name=f"{coordinator.model.label} · {coordinator.name_ble[-4:]}",
         )
 
     @property

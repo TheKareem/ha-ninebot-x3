@@ -4,31 +4,49 @@
     "flow_title": "{name}",
     "step": {
       "user": {
-        "title": "Select GT3 D",
-        "description": "Use the final four serial characters to identify your scooter. The address comes from Home Assistant Bluetooth.",
+        "title": "Choose a Ninebot X3",
+        "description": "Select your scooter by the last four serial characters. If missing, select Search again and submit. Verify the BLE name before signing in to an unidentified model.",
         "data": {
           "address": "Vehicle"
         }
       },
       "credentials": {
-        "title": "Connect GT3 D · {suffix}",
-        "description": "Enter the current scooter BLE password (32 hex characters or Base64). Disconnect other apps. Home Assistant verifies access with a reading and preserves the pairing.",
+        "title": "Connect {model} · {suffix}",
+        "description": "Enter the current scooter BLE password (32 hex characters or Base64). Disconnect other apps. Home Assistant verifies access with a reading and preserves the pairing. Choose the BLE generation shown in the password export. It may differ from the scooter generation.",
         "data": {
-          "password": "BLE password"
+          "password": "BLE password",
+          "generation": "BLE protocol",
+          "profile": "Scooter model"
         }
       },
       "reauth_confirm": {
-        "title": "Reauthenticate GT3 D · {suffix}",
-        "description": "Enter the current scooter BLE password (32 hex characters or Base64). Disconnect other apps. Home Assistant verifies access with a reading and preserves the pairing.",
+        "title": "Reauthenticate {model} · {suffix}",
+        "description": "Enter the current scooter BLE password (32 hex characters or Base64). Disconnect other apps. Home Assistant verifies access with a reading and preserves the pairing. Choose the BLE generation shown in the password export. It may differ from the scooter generation.",
         "data": {
-          "password": "BLE password"
+          "password": "BLE password",
+          "generation": "BLE protocol"
         }
       },
       "reconfigure": {
-        "title": "Update GT3 D · {suffix} credentials",
-        "description": "Enter the current scooter BLE password (32 hex characters or Base64). Disconnect other apps. Home Assistant verifies access with a reading and preserves the pairing.",
+        "title": "Update {model} · {suffix} credentials",
+        "description": "Enter the current scooter BLE password (32 hex characters or Base64). Disconnect other apps. Home Assistant verifies access with a reading and preserves the pairing. Choose the BLE generation shown in the password export. It may differ from the scooter generation.",
         "data": {
-          "password": "BLE password"
+          "password": "BLE password",
+          "generation": "BLE protocol"
+        }
+      },
+      "empty": {
+        "title": "No new scooter found",
+        "description": "Turn on the scooter, disconnect other Bluetooth apps and check your active adapter or proxy. You can retry here as often as needed. Configured scooters are hidden.",
+        "menu_options": {
+          "rescan": "Search again"
+        }
+      },
+      "scan_failed": {
+        "title": "Bluetooth scan interrupted",
+        "description": "Check the Bluetooth adapter or proxy, then search again.",
+        "menu_options": {
+          "rescan": "Search again"
         }
       }
     },
@@ -41,8 +59,7 @@
     },
     "abort": {
       "already_configured": "Scooter already configured.",
-      "no_devices_found": "No new GT3 D found. Wake the scooter, disconnect apps and check your active Bluetooth proxy.",
-      "not_supported": "Unsupported device.",
+      "not_supported": "No connectable Ninebot X3 detected.",
       "reauth_successful": "Authentication successful.",
       "reconfigure_successful": "Credentials updated."
     }
@@ -68,6 +85,17 @@
         "unknown": "Unknown · estimation off",
         "positive": "Positive when charging",
         "negative": "Negative when charging"
+      }
+    },
+    "scooter": {
+      "options": {
+        "rescan": "Search again"
+      }
+    },
+    "generation": {
+      "options": {
+        "gen2": "Gen2",
+        "gen3": "Gen3"
       }
     }
   },
@@ -486,6 +514,27 @@
       },
       "first_error_code": {
         "name": "Initial fault code"
+      },
+      "cell_14": {
+        "name": "Cell group 14"
+      },
+      "cell_15": {
+        "name": "Cell group 15"
+      },
+      "cell_16": {
+        "name": "Cell group 16"
+      },
+      "cell_17": {
+        "name": "Cell group 17"
+      },
+      "cell_18": {
+        "name": "Cell group 18"
+      },
+      "cell_19": {
+        "name": "Cell group 19"
+      },
+      "cell_20": {
+        "name": "Cell group 20"
       }
     },
     "binary_sensor": {
