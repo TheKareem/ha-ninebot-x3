@@ -27,7 +27,7 @@ Das Passwort wird wie andere Zugangsdaten im lokalen Konfigurationseintrag gespe
 
 ### HACS
 
-[**Segway GT3 D direkt in HACS öffnen**](https://my.home-assistant.io/redirect/hacs_repository/?repository=TheKareem%2Fninebot-x3-ha&category=integration)
+[**Segway GT3 D direkt in HACS öffnen**](https://my.home-assistant.io/redirect/hacs_repository/?owner=TheKareem&repository=ninebot-x3-ha&category=integration)
 
 Die Integration wird als [benutzerdefiniertes Repository](https://www.hacs.xyz/docs/faq/custom_repositories/) angeboten. Falls der Direktlink nicht funktioniert, öffne **HACS → ⋮ → Benutzerdefinierte Repositories**. Füge `https://github.com/TheKareem/ninebot-x3-ha` als Typ **Integration** hinzu. Lade **Segway GT3 D** herunter, starte Home Assistant neu und folge den Schritten 3 bis 5 oben. Nutze pro Installation genau eine Kopie der Komponente.
 
