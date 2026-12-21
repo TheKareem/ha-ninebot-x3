@@ -1,0 +1,191 @@
+"""Run a real HA config entry and platforms with a simulated BLE radio."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import shutil
+from contextlib import asynccontextmanager
+from pathlib import Path
+from time import monotonic
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+from homeassistant import bootstrap, config_entries, loader
+from homeassistant.components import bluetooth
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+
+from custom_components.segway_gt3 import protocol
+from custom_components.segway_gt3.const import DOMAIN
+from custom_components.segway_gt3.diagnostics import async_get_config_entry_diagnostics
+
+SERIAL = "03SDH1234A0001"
+ADDRESS = "C0:FF:EE:00:00:01"
+RADIO = SimpleNamespace(name=SERIAL, address=ADDRESS)
+FIXTURE = json.loads(Path(__file__).with_name("sample.json").read_text())
+
+
+class Session:
+    serial = SERIAL
+
+    def __init__(self):
+        self.calls = []
+        self.data = FIXTURE.copy()
+
+    async def read_raw(self, board, index, size):
+        name = next(k for k, v in protocol.ADDRESS.items() if v == board)
+        token = f"{name}:0x{index:02X}"
+        self.calls.append(token)
+        raw = self.data.get(token)
+        return bytes.fromhex(raw) if raw else None
+
+
+@pytest.mark.asyncio
+async def test_real_ha_entry(tmp_path, monkeypatch):
+    shutil.copytree(Path(__file__).parents[1] / "custom_components", tmp_path / "custom_components")
+    hass = HomeAssistant(str(tmp_path))
+    loader.async_setup(hass)
+    hass.config.skip_pip = True
+    hass.config_entries = config_entries.ConfigEntries(hass, {})
+    await loader.async_get_custom_components(hass)
+    assert await bootstrap.async_load_base_functionality(hass)
+    hass.config.components.add("bluetooth_adapters")
+    hass.config.components.add("bluetooth")
+    info = SimpleNamespace(
+        name=SERIAL, address=ADDRESS, connectable=True, device=RADIO, rssi=-66, time=monotonic()
+    )
+    latest = Mock(return_value=info)
+    resolve = Mock(return_value=RADIO)
+    session = Session()
+    subscriptions = []
+
+    def subscribe(*args, **kwargs):
+        off = Mock(return_value=None)
+        subscriptions.append(off)
+        return off
+
+    @asynccontextmanager
+    async def connect(self):
+        yield session
+
+    monkeypatch.setattr(protocol.sc.Scooter, "session", connect)
+    monkeypatch.setattr(bluetooth, "async_last_service_info", latest)
+    monkeypatch.setattr(bluetooth, "async_ble_device_from_address", resolve)
+    monkeypatch.setattr(bluetooth, "async_register_callback", subscribe)
+    monkeypatch.setattr(bluetooth, "async_track_unavailable", subscribe)
+    monkeypatch.setattr(bluetooth, "async_discovered_service_info", lambda *a, **kw: [info])
+    try:
+        cfg = hass.config_entries
+        blocked = SimpleNamespace(**(vars(info) | {"connectable": False}))
+        reject = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=blocked)
+        assert reject["reason"] == "not_supported"
+        manual = await cfg.flow.async_init(DOMAIN, context={"source": "user"})
+        assert manual["step_id"] == "user"
+        selected = await cfg.flow.async_configure(manual["flow_id"], {"address": ADDRESS})
+        assert selected["step_id"] == "credentials"
+        cfg.flow.async_abort(manual["flow_id"])
+        flow = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=info)
+        assert flow["step_id"] == "credentials"
+        invalid = await cfg.flow.async_configure(flow["flow_id"], {"password": "abc"})
+        assert invalid["errors"] == {"password": "bad_format"}
+        result = await cfg.flow.async_configure(
+            flow["flow_id"], {"password": bytes(range(16)).hex()}
+        )
+        assert result["type"] == "create_entry", result["type"]
+        entry = result["result"]
+        await hass.async_block_till_done()
+        assert entry.state == config_entries.ConfigEntryState.LOADED, entry.state
+        coord = entry.runtime_data
+        for _ in range(50):
+            if coord.data.get("status") == "ok":
+                break
+            await asyncio.sleep(0.01)
+        assert coord.data["status"] == "ok"
+        resolve.assert_called_with(hass, ADDRESS, connectable=True)
+        assert entry.unique_id == SERIAL
+        registry = er.async_get(hass)
+        entities = er.async_entries_for_config_entry(registry, entry.entry_id)
+        print("registry", len(entities), "active", sum(e.disabled_by is None for e in entities))
+        lookup = {e.unique_id.removeprefix(SERIAL + "_"): e.entity_id for e in entities}
+        assert len(lookup) == 121
+        assert sum(e.disabled_by is None for e in entities) == 60
+        assert hass.states.get(lookup["bms1_rbmssoc"]).state == "95"
+        assert hass.states.get(lookup["vcu_rbattery"]).state == "72"
+        assert hass.states.get(lookup["cell_delta"]).state == "2"
+        assert hass.states.get(lookup["fault"]).state == "off"
+        assert hass.states.get(lookup["refresh"]).state != "unavailable"
+        assert "password" not in json.dumps(
+            await async_get_config_entry_diagnostics(hass, entry), default=str
+        )
+        assert session.calls.count("BMS1:0xA0") == 1
+        await coord.async_refresh()
+        assert session.calls.count("BMS1:0xA0") == 1
+        latest.return_value = None
+        await coord.async_refresh()
+        assert hass.states.get(lookup["bms1_rbmssoc"]).state == "unavailable"
+        assert hass.states.get(lookup["in_range"]).state == "off"
+        latest.return_value = info
+        await coord.async_refresh()
+        assert session.calls.count("BMS1:0xA0") == 2
+        assert hass.states.get(lookup["bms1_rbmssoc"]).state == "95"
+        session.data = {}
+        coord._force = True
+        await coord.async_refresh()
+        assert coord.data["status"] == "failed" and coord.data["failures"] == 1
+        assert hass.states.get(lookup["cell_delta"]).state == "unavailable"
+        calls = len(session.calls)
+        await coord.async_refresh()
+        assert len(session.calls) == calls
+        session.data = FIXTURE.copy()
+        coord._force = True
+        await coord.async_refresh()
+        assert coord.data["status"] == "ok" and coord.data["failures"] == 0
+        duplicate = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=info)
+        assert duplicate["reason"] == "already_configured"
+        options = await cfg.options.async_init(entry.entry_id)
+        assert options["step_id"] == "init"
+        session.data.update(
+            {
+                "VCU:0x55": "5f00",
+                "BMS1:0x8D": "38ff",
+                "BMS1:0x02": b"BATTERY0000001".hex(),
+                "BMS2:0x02": b"BATTERY0000002".hex(),
+                "BMS2:0x8C": "d914",
+            }
+        )
+        updated = await cfg.options.async_configure(
+            options["flow_id"],
+            {
+                "charge_sign": "negative",
+                "second_battery": True,
+                "active_seconds": 90,
+                "detail_minutes": 120,
+                "parked_minutes": 0,
+            },
+        )
+        assert updated["type"] == "create_entry"
+        await hass.async_block_till_done()
+        assert entry.runtime_data is not coord
+        assert entry.runtime_data.options["active_seconds"] == 90
+        entities = er.async_entries_for_config_entry(registry, entry.entry_id)
+        extended = {e.unique_id.removeprefix(SERIAL + "_"): e.entity_id for e in entities}
+        assert len(extended) == 142
+        assert hass.states.get(extended["charging"]).state == "on"
+        assert float(hass.states.get(extended["charge_power"]).state) == 106.74
+        assert float(hass.states.get(extended["bms2_rbmsvolt"]).state) == 53.37
+        again = await cfg.flow.async_init(
+            DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id}
+        )
+        assert again["step_id"] == "reconfigure"
+        result = await cfg.flow.async_configure(
+            again["flow_id"], {"password": bytes(reversed(range(16))).hex()}
+        )
+        assert result["reason"] == "reconfigure_successful"
+        await hass.async_block_till_done()
+        assert entry.runtime_data.key == bytes(reversed(range(16)))
+        assert await cfg.async_unload(entry.entry_id)
+        assert len(subscriptions) == 6 and all(cb.called for cb in subscriptions)
+    finally:
+        await hass.async_stop(force=True)

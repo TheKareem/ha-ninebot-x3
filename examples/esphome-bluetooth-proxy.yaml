@@ -1,0 +1,8 @@
+# Ausschnitt für einen ESP32 mit eingerichteter Netzwerkverbindung und
+# verschlüsselter ESPHome-API. Vorhandene Sektionen zusammenführen.
+esp32_ble_tracker:
+
+bluetooth_proxy:
+  active: true
+  cache_services: true
+  connection_slots: 3

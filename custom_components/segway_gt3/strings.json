@@ -1,0 +1,517 @@
+{
+  "title": "Segway GT3 D",
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Select GT3 D",
+        "description": "Use the final four serial characters to identify your scooter. The address comes from Home Assistant Bluetooth.",
+        "data": {
+          "address": "Vehicle"
+        }
+      },
+      "credentials": {
+        "title": "Connect GT3 D · {suffix}",
+        "description": "Enter the current scooter BLE password (32 hex characters or Base64). Disconnect other apps. Home Assistant verifies access with a reading and preserves the pairing.",
+        "data": {
+          "password": "BLE password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate GT3 D · {suffix}",
+        "description": "Enter the current scooter BLE password (32 hex characters or Base64). Disconnect other apps. Home Assistant verifies access with a reading and preserves the pairing.",
+        "data": {
+          "password": "BLE password"
+        }
+      },
+      "reconfigure": {
+        "title": "Update GT3 D · {suffix} credentials",
+        "description": "Enter the current scooter BLE password (32 hex characters or Base64). Disconnect other apps. Home Assistant verifies access with a reading and preserves the pairing.",
+        "data": {
+          "password": "BLE password"
+        }
+      }
+    },
+    "error": {
+      "bad_format": "Password must be exactly 16 bytes.",
+      "invalid_auth": "Authentication rejected. Check your BLE password.",
+      "busy": "Scooter busy. Disconnect other Bluetooth apps.",
+      "unavailable": "No active adapter or proxy in range.",
+      "cannot_connect": "No valid response. Check password, range and free proxy connections."
+    },
+    "abort": {
+      "already_configured": "Scooter already configured.",
+      "no_devices_found": "No new GT3 D found. Wake the scooter, disconnect apps and check your active Bluetooth proxy.",
+      "not_supported": "Unsupported device.",
+      "reauth_successful": "Authentication successful.",
+      "reconfigure_successful": "Credentials updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Polling and battery",
+        "description": "Set parked polling to 0 for arrival and manual polling only. Fast polling applies above 0.15 A absolute current or while moving. Choose polarity only after a charging test.",
+        "data": {
+          "parked_minutes": "Parked interval (minutes)",
+          "active_seconds": "Active interval (seconds)",
+          "detail_minutes": "Minimum diagnostics interval (minutes)",
+          "second_battery": "Check secondary battery",
+          "charge_sign": "Charging current sign"
+        }
+      }
+    }
+  },
+  "selector": {
+    "charge_sign": {
+      "options": {
+        "unknown": "Unknown · estimation off",
+        "positive": "Positive when charging",
+        "negative": "Negative when charging"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "vcu_rbattery": {
+        "name": "Vehicle battery level"
+      },
+      "vcu_rspeed": {
+        "name": "Speed"
+      },
+      "vcu_rerrorcode": {
+        "name": "Error code"
+      },
+      "vcu_rwarncode": {
+        "name": "Warning code"
+      },
+      "vcu_rgearmode": {
+        "name": "Ride mode (code)"
+      },
+      "vcu_rleftmileage": {
+        "name": "Estimated range"
+      },
+      "vcu_rmileage": {
+        "name": "Odometer"
+      },
+      "vcu_rruntime": {
+        "name": "Operating time"
+      },
+      "vcu_rridetime": {
+        "name": "Riding time"
+      },
+      "vcu_rbodytemp": {
+        "name": "Controller temperature"
+      },
+      "vcu_rmaintaincode": {
+        "name": "Maintenance code"
+      },
+      "bms1_rbmsvolt": {
+        "name": "Pack voltage"
+      },
+      "bms2_rbmsvolt": {
+        "name": "Secondary battery · Pack voltage"
+      },
+      "bms1_rbmscur": {
+        "name": "Battery current"
+      },
+      "bms2_rbmscur": {
+        "name": "Secondary battery · Battery current"
+      },
+      "bms1_rbmssoc": {
+        "name": "Battery level"
+      },
+      "bms2_rbmssoc": {
+        "name": "Secondary battery · Battery level"
+      },
+      "bms1_rbmsrb": {
+        "name": "Remaining capacity"
+      },
+      "bms2_rbmsrb": {
+        "name": "Secondary battery · Remaining capacity"
+      },
+      "bms1_rbmscyclecountlt": {
+        "name": "Charge cycles"
+      },
+      "bms2_rbmscyclecountlt": {
+        "name": "Secondary battery · Charge cycles"
+      },
+      "bms1_rbmstmp3": {
+        "name": "Additional BMS data F9 (raw)"
+      },
+      "bms2_rbmstmp3": {
+        "name": "Secondary battery · Additional BMS data F9 (raw)"
+      },
+      "bms1_rbmscapacity": {
+        "name": "Battery capacity"
+      },
+      "bms2_rbmscapacity": {
+        "name": "Secondary battery · Battery capacity"
+      },
+      "bms1_rtimefull": {
+        "name": "Time to full (unverified)"
+      },
+      "bms1_rchargestatus": {
+        "name": "Charge status (raw)"
+      },
+      "vcu_rctrlv": {
+        "name": "VCU firmware"
+      },
+      "vcu_rmcuv": {
+        "name": "MCU firmware"
+      },
+      "vcu_rbmsv": {
+        "name": "BMS firmware via VCU"
+      },
+      "vcu_rbms2v": {
+        "name": "BMS2 firmware via VCU"
+      },
+      "vcu_ractdate": {
+        "name": "Activation date (raw)"
+      },
+      "vcu_rflag": {
+        "name": "Vehicle flags (raw)"
+      },
+      "vcu_rmcuflag": {
+        "name": "Motor flags (raw)"
+      },
+      "vcu_rfundisplaybool": {
+        "name": "Display features 1 (raw)"
+      },
+      "vcu_rfundisplaybool2": {
+        "name": "Display features 2 (raw)"
+      },
+      "vcu_rfundisplaybool3": {
+        "name": "Display features 3 (raw)"
+      },
+      "vcu_rfundisplaybool4": {
+        "name": "Display features 4 (raw)"
+      },
+      "vcu_rfundisplaybool5": {
+        "name": "Display features 5 (raw)"
+      },
+      "vcu_rbool": {
+        "name": "Vehicle bitfield (raw)"
+      },
+      "vcu_rfunbool": {
+        "name": "Function flags 1 (raw)"
+      },
+      "vcu_rfunbool2": {
+        "name": "Function flags 2 (raw)"
+      },
+      "vcu_rfunbool3": {
+        "name": "Function flags 3 (raw)"
+      },
+      "vcu_rfunbool4": {
+        "name": "Function flags 4 (raw)"
+      },
+      "vcu_rstartspeed": {
+        "name": "Start speed (raw)"
+      },
+      "vcu_rautoofftime": {
+        "name": "Power-off delay (raw)"
+      },
+      "vcu_rcustomkey": {
+        "name": "Custom button (raw)"
+      },
+      "vcu_rledmode": {
+        "name": "Light mode (raw)"
+      },
+      "vcu_rprojectionlightmode": {
+        "name": "Projection light (raw)"
+      },
+      "vcu_rtaillightmode": {
+        "name": "Tail light (raw)"
+      },
+      "vcu_rprecisemileage": {
+        "name": "Precise mileage (raw)"
+      },
+      "vcu_rsinglemileage": {
+        "name": "Trip distance (raw)"
+      },
+      "vcu_rrunningtime": {
+        "name": "Current runtime (raw)"
+      },
+      "vcu_rsingleridetime": {
+        "name": "Trip duration (raw)"
+      },
+      "vcu_readdecmode": {
+        "name": "Energy recovery (raw)"
+      },
+      "vcu_rchargestarttime": {
+        "name": "Charge start (raw)"
+      },
+      "vcu_rchargeendtime": {
+        "name": "Charge end (raw)"
+      },
+      "vcu_rgeared": {
+        "name": "ED setting (raw)"
+      },
+      "vcu_rgearedmin": {
+        "name": "ED lower limit (raw)"
+      },
+      "vcu_rgearedmax": {
+        "name": "ED upper limit (raw)"
+      },
+      "vcu_rgearsr": {
+        "name": "SR setting (raw)"
+      },
+      "vcu_rgearsrmin": {
+        "name": "SR lower limit (raw)"
+      },
+      "vcu_rgearsrmax": {
+        "name": "SR upper limit (raw)"
+      },
+      "vcu_rsupportfoldshutdown": {
+        "name": "Folding shutdown (raw)"
+      },
+      "vcu_rencryptionflag": {
+        "name": "Encryption status (raw)"
+      },
+      "vcu_ralarmlevel": {
+        "name": "Alarm level (raw)"
+      },
+      "vcu_rbumpyroad": {
+        "name": "Road condition (raw)"
+      },
+      "vcu_rvoicevolume": {
+        "name": "Volume (raw)"
+      },
+      "vcu_rinstumentkey": {
+        "name": "Display buttons (raw)"
+      },
+      "vcu_rsgear": {
+        "name": "Sport setting (raw)"
+      },
+      "vcu_rdgear": {
+        "name": "Drive setting (raw)"
+      },
+      "vcu_regear": {
+        "name": "Eco setting (raw)"
+      },
+      "bms1_rbmsver": {
+        "name": "BMS firmware"
+      },
+      "bms2_rbmsver": {
+        "name": "Secondary battery · BMS firmware"
+      },
+      "bms1_rmaxpower": {
+        "name": "Power limit (raw)"
+      },
+      "bms2_rmaxpower": {
+        "name": "Secondary battery · Power limit (raw)"
+      },
+      "bms1_rbmsmoreinfolt": {
+        "name": "BMS information (raw)"
+      },
+      "bms2_rbmsmoreinfolt": {
+        "name": "Secondary battery · BMS information (raw)"
+      },
+      "bms1_rbmsremaincapacitylt": {
+        "name": "Remaining capacity 8A (raw)"
+      },
+      "bms2_rbmsremaincapacitylt": {
+        "name": "Secondary battery · Remaining capacity 8A (raw)"
+      },
+      "bms1_rbmsmanufacturedatelt": {
+        "name": "Manufacturing date (raw)"
+      },
+      "bms2_rbmsmanufacturedatelt": {
+        "name": "Secondary battery · Manufacturing date (raw)"
+      },
+      "bms1_rbmsenergythroughputlt": {
+        "name": "Energy throughput (raw)"
+      },
+      "bms2_rbmsenergythroughputlt": {
+        "name": "Secondary battery · Energy throughput (raw)"
+      },
+      "bms1_rbmscapacitythroughputlt": {
+        "name": "Capacity throughput (raw)"
+      },
+      "bms2_rbmscapacitythroughputlt": {
+        "name": "Secondary battery · Capacity throughput (raw)"
+      },
+      "bms1_rbmsdeepdischargecountlt": {
+        "name": "Deep discharges"
+      },
+      "bms2_rbmsdeepdischargecountlt": {
+        "name": "Secondary battery · Deep discharges"
+      },
+      "bms1_rbmsextremeusetimelt": {
+        "name": "Extreme use time (raw)"
+      },
+      "bms2_rbmsextremeusetimelt": {
+        "name": "Secondary battery · Extreme use time (raw)"
+      },
+      "bms1_rbmsextremechargetimelt": {
+        "name": "Extreme charge time (raw)"
+      },
+      "bms2_rbmsextremechargetimelt": {
+        "name": "Secondary battery · Extreme charge time (raw)"
+      },
+      "ble_rblev": {
+        "name": "Bluetooth firmware"
+      },
+      "ble_rfunsupbool": {
+        "name": "Bluetooth features (raw)"
+      },
+      "ble_rfindmystatus": {
+        "name": "Find My status (raw)"
+      },
+      "ble_rfindmyenable": {
+        "name": "Find My enabled (raw)"
+      },
+      "tft_rtftv": {
+        "name": "Display firmware"
+      },
+      "cell_min": {
+        "name": "Minimum cell voltage"
+      },
+      "cell_max": {
+        "name": "Maximum cell voltage"
+      },
+      "cell_delta": {
+        "name": "Cell voltage spread"
+      },
+      "cell_sum": {
+        "name": "Sum of cell voltages"
+      },
+      "cell_difference": {
+        "name": "Cell sum minus pack voltage"
+      },
+      "temp_min": {
+        "name": "Minimum battery temperature"
+      },
+      "temp_max": {
+        "name": "Maximum battery temperature"
+      },
+      "bms1_power": {
+        "name": "Battery power"
+      },
+      "bms2_power": {
+        "name": "Secondary battery power"
+      },
+      "bms2_rbmscapacity2": {
+        "name": "Secondary battery full capacity"
+      },
+      "charge_power": {
+        "name": "Estimated charging power at battery"
+      },
+      "rssi": {
+        "name": "Signal strength"
+      },
+      "last_seen": {
+        "name": "Last Bluetooth sighting"
+      },
+      "last_success": {
+        "name": "Last successful poll"
+      },
+      "failures": {
+        "name": "Consecutive failures"
+      },
+      "status": {
+        "name": "Connection status",
+        "state": {
+          "waiting": "Waiting for Bluetooth",
+          "ok": "Poll succeeded",
+          "offline": "Out of range",
+          "busy": "Connection busy",
+          "failed": "Poll failed",
+          "stale": "Stale readings",
+          "invalid_auth": "Authentication required"
+        }
+      },
+      "cell_01": {
+        "name": "Cell group 01"
+      },
+      "probe_1": {
+        "name": "Battery temperature 1"
+      },
+      "cell_02": {
+        "name": "Cell group 02"
+      },
+      "probe_2": {
+        "name": "Battery temperature 2"
+      },
+      "cell_03": {
+        "name": "Cell group 03"
+      },
+      "probe_3": {
+        "name": "Battery temperature 3"
+      },
+      "cell_04": {
+        "name": "Cell group 04"
+      },
+      "probe_4": {
+        "name": "Battery temperature 4"
+      },
+      "cell_05": {
+        "name": "Cell group 05"
+      },
+      "probe_5": {
+        "name": "Battery temperature 5"
+      },
+      "cell_06": {
+        "name": "Cell group 06"
+      },
+      "probe_6": {
+        "name": "Battery temperature 6"
+      },
+      "cell_07": {
+        "name": "Cell group 07"
+      },
+      "probe_7": {
+        "name": "Battery temperature 7"
+      },
+      "cell_08": {
+        "name": "Cell group 08"
+      },
+      "probe_8": {
+        "name": "Battery temperature 8"
+      },
+      "cell_09": {
+        "name": "Cell group 09"
+      },
+      "cell_10": {
+        "name": "Cell group 10"
+      },
+      "cell_11": {
+        "name": "Cell group 11"
+      },
+      "cell_12": {
+        "name": "Cell group 12"
+      },
+      "cell_13": {
+        "name": "Cell group 13"
+      },
+      "first_error_code": {
+        "name": "Initial fault code"
+      }
+    },
+    "binary_sensor": {
+      "in_range": {
+        "name": "In Bluetooth range"
+      },
+      "last_poll_ok": {
+        "name": "Current reading available"
+      },
+      "fault": {
+        "name": "Nonzero fault code"
+      },
+      "warning": {
+        "name": "Warning"
+      },
+      "maintenance": {
+        "name": "Maintenance required"
+      },
+      "charging": {
+        "name": "Estimated charging"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Refresh all readings"
+      }
+    }
+  }
+}

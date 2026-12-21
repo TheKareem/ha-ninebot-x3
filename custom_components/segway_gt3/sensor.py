@@ -1,0 +1,135 @@
+"""Native measurements and opt-in board diagnostics."""
+
+from homeassistant.components.sensor import SensorDeviceClass as DC
+from homeassistant.components.sensor import SensorEntity, SensorEntityDescription
+from homeassistant.components.sensor import SensorStateClass as SC
+from homeassistant.const import EntityCategory
+from homeassistant.core import callback
+
+from .entity import GT3Entity
+from .registers import BASIC, EXTRA, FIELDS, SECOND, VERSIONS, metric_id
+
+PARALLEL_UPDATES = 0
+CLASSES = {
+    "%": DC.BATTERY,
+    "V": DC.VOLTAGE,
+    "mV": DC.VOLTAGE,
+    "A": DC.CURRENT,
+    "W": DC.POWER,
+    "°C": DC.TEMPERATURE,
+    "km": DC.DISTANCE,
+    "km/h": DC.SPEED,
+    "s": DC.DURATION,
+    "min": DC.DURATION,
+    "dBm": DC.SIGNAL_STRENGTH,
+}
+CUMULATIVE = {"rMileage", "rRuntime", "rRideTime", "rBmsCycleCountLT", "rBmsDeepDischargeCountLT"}
+STATUS = ["waiting", "ok", "offline", "busy", "failed", "stale", "invalid_auth"]
+
+
+def describe(
+    key,
+    unit=None,
+    *,
+    dc=None,
+    diagnostic=False,
+    enabled=True,
+    cumulative=False,
+    icon=None,
+    options=None,
+):
+    state_class = SC.TOTAL_INCREASING if cumulative else SC.MEASUREMENT if unit else None
+    return SensorEntityDescription(
+        key=key,
+        translation_key=key,
+        native_unit_of_measurement=unit,
+        device_class=dc or CLASSES.get(unit),
+        state_class=state_class,
+        entity_category=EntityCategory.DIAGNOSTIC if diagnostic else None,
+        entity_registry_enabled_default=enabled,
+        icon=icon,
+        options=options,
+    )
+
+
+def registers(specs):
+    for board, field, _, _ in specs:
+        if field in ("rBmsTempFrequence", "rBmsCellVolFrequence"):
+            continue
+        key = metric_id(board, field)
+        if field in FIELDS:
+            unit = FIELDS[field][1] or None
+            diag = field in (
+                "rBattery",
+                "rTimeFull",
+                "rBmsDeepDischargeCountLT",
+                "rErrorCode",
+                "rWarnCode",
+                "rMaintainCode",
+                "rGearMode",
+                "rBmsCapacity2",
+            )
+            yield describe(
+                key,
+                unit,
+                diagnostic=diag,
+                enabled=field not in ("rTimeFull", "rGearMode"),
+                cumulative=field in CUMULATIVE,
+                icon="mdi:counter" if not unit else "mdi:battery-outline" if unit == "Ah" else None,
+            )
+        else:
+            firmware = field in VERSIONS
+            yield describe(
+                key,
+                diagnostic=True,
+                enabled=firmware and field not in ("rTftV", "rBms2V"),
+                icon="mdi:chip" if firmware else "mdi:code-braces",
+            )
+
+
+MAIN = (
+    *registers(BASIC + EXTRA),
+    *(describe(f"cell_{i:02}", "V", diagnostic=True) for i in range(1, 14)),
+    *(describe(f"probe_{i}", "°C", diagnostic=True, enabled=i not in (4, 8)) for i in range(1, 9)),
+    describe("cell_min", "V"),
+    describe("cell_max", "V"),
+    describe("cell_delta", "mV"),
+    describe("cell_sum", "V", diagnostic=True),
+    describe("cell_difference", "mV", diagnostic=True),
+    describe("temp_min", "°C"),
+    describe("temp_max", "°C"),
+    describe("bms1_power", "W"),
+    describe("first_error_code", diagnostic=True, enabled=False, icon="mdi:counter"),
+    describe("rssi", "dBm", diagnostic=True),
+    describe("last_seen", dc=DC.TIMESTAMP, diagnostic=True),
+    describe("last_success", dc=DC.TIMESTAMP, diagnostic=True),
+    describe("failures", diagnostic=True, icon="mdi:counter"),
+    describe("status", dc=DC.ENUM, diagnostic=True, options=STATUS, icon="mdi:bluetooth"),
+)
+SECONDARY = (*registers(SECOND), describe("bms2_power", "W"))
+
+
+async def async_setup_entry(hass, entry, async_add_entities):
+    coordinator = entry.runtime_data
+    descriptions = list(MAIN)
+    if coordinator.options["charge_sign"] != "unknown":
+        descriptions.append(describe("charge_power", "W"))
+    async_add_entities(GT3Sensor(coordinator, d) for d in descriptions)
+    if coordinator.options["second_battery"]:
+        added = False
+
+        @callback
+        def add_secondary():
+            nonlocal added
+            if coordinator.has_second and not added:
+                added = True
+                async_add_entities(GT3Sensor(coordinator, d) for d in SECONDARY)
+
+        entry.async_on_unload(coordinator.async_add_listener(add_secondary))
+        add_secondary()
+
+
+class GT3Sensor(GT3Entity, SensorEntity):
+    @property
+    def native_value(self):
+        return self.coordinator.data.get(self.entity_description.key)
