@@ -5,7 +5,7 @@
     "step": {
       "user": {
         "title": "Ninebot X3 auswählen",
-        "description": "Wähle deinen Scooter anhand der letzten vier Zeichen der Seriennummer. Fehlt er, wähle „Erneut suchen“ und bestätige. Prüfe bei unbekanntem Modell den BLE-Namen vor der Anmeldung.",
+        "description": "Wähle die letzten vier Zeichen deiner Seriennummer oder vergleiche die Adresse mit dem Bluetooth-Monitor. Ein Fragezeichen kennzeichnet einen unbestätigten Treffer. BLE UART kann auch ein anderes Gerät sein. Fehlt dein Scooter, wähle die manuelle Eingabe oder „Erneut suchen“.",
         "data": {
           "address": "Fahrzeug"
         }
@@ -37,21 +37,31 @@
       },
       "empty": {
         "title": "Kein neuer Scooter gefunden",
-        "description": "Schalte den Scooter ein, trenne andere Bluetooth-Apps und prüfe den aktiven Adapter oder Proxy. Du kannst hier beliebig oft neu suchen. Bereits eingerichtete Scooter werden ausgeblendet.",
+        "description": "Verbindungsfähige Adapter und Proxys {scanners} · BLE-Geräte im Speicher {devices} · mögliche Treffer ohne Verbindungsweg {passive}. Schalte den Scooter ein, trenne andere Apps und suche in der Nähe des Adapters erneut. Bereits eingerichtete Scooter sind ausgeblendet.",
         "menu_options": {
-          "rescan": "Erneut suchen"
+          "rescan": "Erneut suchen",
+          "manual": "Adresse und Seriennummer eingeben"
         }
       },
       "scan_failed": {
         "title": "Bluetooth-Suche unterbrochen",
-        "description": "Prüfe den Bluetooth-Adapter oder Proxy und starte die Suche erneut.",
+        "description": "Verbindungsfähige Adapter und Proxys {scanners} · BLE-Geräte im Speicher {devices} · mögliche Treffer ohne Verbindungsweg {passive}. Schalte den Scooter ein, trenne andere Apps und suche in der Nähe des Adapters erneut. Bereits eingerichtete Scooter sind ausgeblendet.",
         "menu_options": {
-          "rescan": "Erneut suchen"
+          "rescan": "Erneut suchen",
+          "manual": "Adresse und Seriennummer eingeben"
         }
       },
       "migrate": {
         "title": "Scooter · {suffix} übernehmen",
         "description": "Der Scooter ist unter der bisherigen Kennung eingerichtet. Beim Bestätigen übernimmt ninebot_x3 das gespeicherte BLE-Passwort, die Optionen, das Gerät und die Entitäten. Nach erfolgreicher Übernahme wird der alte Eintrag ersetzt. Der Scooter darf ausgeschaltet sein. Abbrechen lässt den alten Eintrag unverändert."
+      },
+      "manual": {
+        "title": "Adresse und Seriennummer eingeben",
+        "description": "Verwende die Bluetooth-Adresse aus Home Assistant → Einstellungen → Bluetooth → Advertisements und die vollständige Seriennummer vom Typenschild (BLE-Name). Die macOS-UUID funktioniert hier nicht. Prüfe die Adresse vor dem Fortfahren. Bei fehlendem Empfang kannst du die Eingabe erneut bestätigen.",
+        "data": {
+          "address": "BLE-Adresse (AA:BB:CC:DD:EE:FF)",
+          "serial": "Seriennummer (BLE-Name)"
+        }
       }
     },
     "error": {
@@ -59,14 +69,20 @@
       "invalid_auth": "Anmeldung abgelehnt. Prüfe das vorhandene BLE-Passwort.",
       "busy": "Der Scooter ist belegt. Trenne die anderen Bluetooth-Apps.",
       "unavailable": "Kein erreichbarer aktiver Adapter oder Proxy.",
-      "cannot_connect": "Keine gültige Antwort. Prüfe Passwort, Reichweite und freie Proxy-Verbindungen."
+      "cannot_connect": "Keine gültige Antwort. Prüfe Passwort, Reichweite und freie Proxy-Verbindungen.",
+      "bad_address": "Gib die sechs Byte der Bluetooth-Adresse getrennt durch Doppelpunkte ein.",
+      "bad_serial": "Erwartet werden 12 bis 14 Buchstaben oder Ziffern.",
+      "wrong_device": "Der empfangene BLE-Name passt nicht zur Seriennummer. Prüfe die Adresse.",
+      "not_seen": "Home Assistant empfängt diese Adresse nicht. Prüfe die Adresse und suche näher am Adapter oder Proxy erneut.",
+      "no_route": "Adresse empfangen, aber kein Verbindungsweg. Prüfe aktive GATT-Verbindungen am Proxy oder die Reichweite des USB-Adapters."
     },
     "abort": {
       "already_configured": "Dieser Scooter ist bereits eingerichtet.",
       "not_supported": "Kein verbindungsfähiger Ninebot X3 erkannt.",
       "reauth_successful": "Anmeldung erfolgreich.",
       "reconfigure_successful": "Zugang aktualisiert.",
-      "migration_missing": "Der bisherige Eintrag ist nicht mehr verfügbar. Starte die Einrichtung erneut."
+      "migration_missing": "Der bisherige Eintrag ist nicht mehr verfügbar. Starte die Einrichtung erneut.",
+      "already_in_progress": "Die Einrichtung läuft bereits."
     }
   },
   "options": {
@@ -94,7 +110,8 @@
     },
     "scooter": {
       "options": {
-        "rescan": "Erneut suchen"
+        "rescan": "Erneut suchen",
+        "manual": "Adresse und Seriennummer eingeben"
       }
     },
     "generation": {

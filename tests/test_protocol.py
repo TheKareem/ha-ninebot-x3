@@ -127,8 +127,10 @@ def test_translations_and_metadata():
     assert (ROOT / "brand" / "icon.png").is_file()
     hacs = json.loads((ROOT.parents[1] / "hacs.json").read_text())
     assert manifest["name"] == hacs["name"] == "ninebot-x3-ha"
-    assert manifest["version"] == "2.0.0"
-    assert {item["local_name"] for item in manifest["bluetooth"]} == {p + "*" for p in PREFIXES}
+    assert manifest["version"] == "2.1.0"
+    assert {item["local_name"] for item in manifest["bluetooth"] if "local_name" in item} == {
+        p + "*" for p in PREFIXES
+    }
 
 
 @pytest.mark.parametrize("prefix,key", [(prefix, model.key) for prefix, model in PREFIXES.items()])
@@ -197,12 +199,36 @@ async def test_e3_only_reads_bms():
 def test_unrecognized_serial_needs_manual_selection_and_ble_hints():
     from types import SimpleNamespace
 
-    from custom_components.ninebot_x3.config_flow import candidate
+    from custom_components.ninebot_x3.discovery import inspect_advertisements
 
     info = SimpleNamespace(
         name="1XYZG1234A1234", device=SimpleNamespace(name=None), connectable=True
     )
-    assert candidate(info, manual=True) is None
+    assert inspect_advertisements(info).name is None
     info.manufacturer_data = {16974: b""}
-    assert candidate(info) is None
-    assert candidate(info, manual=True) == info.name
+    assert not inspect_advertisements(info).strong_hint
+    assert inspect_advertisements(info).name == info.name
+
+
+@pytest.mark.parametrize("name", ["03SDH", "03SDH1234", "03sdh1234"])
+def test_shortened_name_is_only_a_hint(name):
+    from types import SimpleNamespace
+
+    from custom_components.ninebot_x3.discovery import inspect_advertisements
+
+    info = SimpleNamespace(name=name, device=SimpleNamespace(name=None))
+    result = inspect_advertisements(info)
+    assert result.hint and not result.strong_hint and result.name is None
+
+
+def test_prefer_full_scan_response_to_short_name():
+    from types import SimpleNamespace
+
+    from custom_components.ninebot_x3.discovery import inspect_advertisements
+
+    info = SimpleNamespace(
+        name="03SDH1234A00",
+        device=SimpleNamespace(name=None),
+        advertisement=SimpleNamespace(local_name="03sdh1234a0001"),
+    )
+    assert inspect_advertisements(info).name == "03SDH1234A0001"

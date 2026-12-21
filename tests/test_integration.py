@@ -76,6 +76,9 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
     monkeypatch.setattr(bluetooth, "async_register_callback", subscribe)
     monkeypatch.setattr(bluetooth, "async_track_unavailable", subscribe)
     sightings = Mock(return_value=[])
+    paths = Mock(return_value=[])
+    monkeypatch.setattr(bluetooth, "async_scanner_devices_by_address", paths)
+    monkeypatch.setattr(bluetooth, "async_scanner_count", Mock(return_value=2))
     scan = AsyncMock()
     monkeypatch.setattr(bluetooth, "async_request_active_scan", scan)
     monkeypatch.setattr(bluetooth, "async_discovered_service_info", sightings)
@@ -101,6 +104,75 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         selected = await cfg.flow.async_configure(manual["flow_id"], {"address": ADDRESS})
         assert selected["step_id"] == "credentials"
         cfg.flow.async_abort(manual["flow_id"])
+        # Actual GT3 D advertisement shape with the local name missing on one path.
+        from custom_components.ninebot_x3.profiles import NORDIC_UART
+
+        unnamed = SimpleNamespace(
+            name=ADDRESS,
+            address=ADDRESS,
+            connectable=True,
+            device=SimpleNamespace(name=None),
+            rssi=-80,
+            manufacturer_data={0x434E: bytes(6)},
+            service_uuids=[NORDIC_UART.service],
+        )
+        sightings.return_value = [unnamed]
+        latest.return_value = unnamed
+        partial = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=unnamed)
+        assert partial["step_id"] == "manual"
+        assert partial["data_schema"]({})["address"] == ADDRESS
+        cfg.flow.async_abort(partial["flow_id"])
+        unnamed.service_uuids = []
+        partial = await cfg.flow.async_init(DOMAIN, context={"source": "user"})
+        assert partial["step_id"] == "user"
+        typed = await cfg.flow.async_configure(partial["flow_id"], {"address": ADDRESS})
+        assert typed["step_id"] == "manual"
+        fid = typed["flow_id"]
+        bad = await cfg.flow.async_configure(fid, {"address": "macos-uuid", "serial": "short"})
+        assert bad["errors"] == {"address": "bad_address", "serial": "bad_serial"}
+        form = {"address": ADDRESS.lower(), "serial": SERIAL.lower()}
+        latest.return_value = None
+        missing = await cfg.flow.async_configure(fid, form.copy())
+        assert missing["errors"] == {"base": "not_seen"}
+        latest.side_effect = lambda h, a, connectable: None if connectable else blocked
+        passive = await cfg.flow.async_configure(fid, form.copy())
+        assert passive["errors"] == {"base": "no_route"}
+        latest.side_effect = None
+        latest.return_value = info
+        wrong = await cfg.flow.async_configure(fid, {**form, "serial": SERIAL[:-1] + "2"})
+        assert wrong["errors"] == {"serial": "wrong_device"}
+        latest.return_value = unnamed
+        creds = await cfg.flow.async_configure(fid, form.copy())
+        assert (
+            creds["step_id"] == "credentials"
+            and creds["description_placeholders"]["model"] == "Segway GT3 D"
+        )
+        cfg.flow.async_abort(fid)
+        # Another scanner heard the local name in the scan response.
+        paths.return_value = [
+            SimpleNamespace(
+                ble_device=unnamed.device, advertisement=SimpleNamespace(local_name=SERIAL)
+            )
+        ]
+        joined = await cfg.flow.async_init(DOMAIN, context={"source": "user"})
+        chosen = await cfg.flow.async_configure(joined["flow_id"], {"address": ADDRESS})
+        assert chosen["step_id"] == "credentials"
+        paths.assert_called_with(hass, ADDRESS, connectable=False)
+        cfg.flow.async_abort(joined["flow_id"])
+        paths.return_value = []
+        sightings.side_effect = lambda h, connectable: [] if connectable else [blocked]
+        empty = await cfg.flow.async_init(DOMAIN, context={"source": "user"})
+        assert empty["description_placeholders"] == {
+            "scanners": "2",
+            "devices": "1",
+            "passive": "1",
+        }
+        typed = await cfg.flow.async_configure(empty["flow_id"], {"next_step_id": "manual"})
+        assert typed["step_id"] == "manual"
+        cfg.flow.async_abort(typed["flow_id"])
+        sightings.side_effect = None
+        sightings.return_value = [info]
+        latest.return_value = info
         flow = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=info)
         assert flow["step_id"] == "credentials"
         invalid = await cfg.flow.async_configure(flow["flow_id"], {"password": "abc"})

@@ -5,7 +5,7 @@
     "step": {
       "user": {
         "title": "Choose a Ninebot X3",
-        "description": "Select your scooter by the last four serial characters. If missing, select Search again and submit. Verify the BLE name before signing in to an unidentified model.",
+        "description": "Check the last four serial characters or compare the address with the Bluetooth monitor. A question mark indicates an unconfirmed match. BLE UART may be another device. If missing, use manual entry or search again.",
         "data": {
           "address": "Vehicle"
         }
@@ -37,21 +37,31 @@
       },
       "empty": {
         "title": "No new scooter found",
-        "description": "Turn on the scooter, disconnect other Bluetooth apps and check your active adapter or proxy. You can retry here as often as needed. Configured scooters are hidden.",
+        "description": "Connectable adapters and proxies {scanners} · cached BLE devices {devices} · possible matches without a connection path {passive}. Turn the scooter on, disconnect other apps and search again near the adapter. Configured scooters are hidden.",
         "menu_options": {
-          "rescan": "Search again"
+          "rescan": "Search again",
+          "manual": "Enter address and serial number"
         }
       },
       "scan_failed": {
         "title": "Bluetooth scan interrupted",
-        "description": "Check the Bluetooth adapter or proxy, then search again.",
+        "description": "Connectable adapters and proxies {scanners} · cached BLE devices {devices} · possible matches without a connection path {passive}. Turn the scooter on, disconnect other apps and search again near the adapter. Configured scooters are hidden.",
         "menu_options": {
-          "rescan": "Search again"
+          "rescan": "Search again",
+          "manual": "Enter address and serial number"
         }
       },
       "migrate": {
         "title": "Transfer scooter · {suffix}",
         "description": "This scooter is already configured under the previous domain. Confirm to transfer the saved BLE password, options, device and entities to ninebot_x3. The old entry will be replaced after a successful transfer. The scooter may be offline. Cancel to leave the old entry unchanged."
+      },
+      "manual": {
+        "title": "Enter address and serial number",
+        "description": "Use the Bluetooth address from Home Assistant → Settings → Bluetooth → Advertisements and the full serial number from the scooter label (BLE name). A macOS UUID cannot be used. Verify the address before continuing. Submit again to retry if the scooter is out of range.",
+        "data": {
+          "address": "BLE address (AA:BB:CC:DD:EE:FF)",
+          "serial": "Serial number (BLE name)"
+        }
       }
     },
     "error": {
@@ -59,14 +69,20 @@
       "invalid_auth": "Authentication rejected. Check your BLE password.",
       "busy": "Scooter busy. Disconnect other Bluetooth apps.",
       "unavailable": "No active adapter or proxy in range.",
-      "cannot_connect": "No valid response. Check password, range and free proxy connections."
+      "cannot_connect": "No valid response. Check password, range and free proxy connections.",
+      "bad_address": "Enter the six bytes of the Bluetooth address separated by colons.",
+      "bad_serial": "Enter 12 to 14 letters or digits.",
+      "wrong_device": "The advertised name does not match the serial number. Check the address.",
+      "not_seen": "Home Assistant cannot see this address. Check the address and retry closer to an adapter or proxy.",
+      "no_route": "Address detected without a connection path. Check active GATT support on the proxy or USB adapter range."
     },
     "abort": {
       "already_configured": "Scooter already configured.",
       "not_supported": "No connectable Ninebot X3 detected.",
       "reauth_successful": "Authentication successful.",
       "reconfigure_successful": "Credentials updated.",
-      "migration_missing": "The previous entry is no longer available. Restart setup."
+      "migration_missing": "The previous entry is no longer available. Restart setup.",
+      "already_in_progress": "Setup already in progress."
     }
   },
   "options": {
@@ -94,7 +110,8 @@
     },
     "scooter": {
       "options": {
-        "rescan": "Search again"
+        "rescan": "Search again",
+        "manual": "Enter address and serial number"
       }
     },
     "generation": {

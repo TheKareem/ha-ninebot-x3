@@ -37,9 +37,13 @@ Wenn du statt der Übernahme eine Passwortabfrage siehst, prüfe zuerst, ob du d
 
 ## Erneut suchen
 
-Öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen → ninebot-x3-ha**. Wenn Home Assistant keinen neuen Kandidaten im Bluetooth-Cache hat, fordert die Integration eine aktive Suche von acht Sekunden an. Bei leerem Ergebnis oder einem Zeitlimit bleibt der Dialog geöffnet. Wähle **Erneut suchen**. Bei mehreren Geräten kannst du die Suche auch über den letzten Eintrag in der Auswahlliste wiederholen. Bereits konfigurierte Scooter werden ausgeblendet. Für einen schon eingerichteten Scooter verwende die Schaltfläche **Alle Messwerte aktualisieren** auf der Geräteseite.
+Öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen → ninebot-x3-ha**. Wenn Home Assistant keinen neuen Kandidaten im Bluetooth-Cache hat, fordert die Integration eine aktive Suche von zwölf Sekunden an. Bei leerem Ergebnis oder einem Zeitlimit bleibt der Dialog geöffnet. Wähle **Erneut suchen**. Bei mehreren Geräten kannst du die Suche auch über den letzten Eintrag in der Auswahlliste wiederholen. Bereits konfigurierte Scooter werden ausgeblendet. Für einen schon eingerichteten Scooter verwende die Schaltfläche **Alle Messwerte aktualisieren** auf der Geräteseite.
 
-Schalte den Scooter ein, trenne andere Bluetooth-Apps und stelle sicher, dass ein aktiver Adapter oder Proxy in Reichweite ist. Bei unbekanntem Präfix bietet die manuelle Suche auch Geräte mit 12 bis 14 Großbuchstaben oder Ziffern im Namen und passendem Hersteller- oder UART-Hinweis an. Prüfe das Fahrzeug vor der Eingabe des Passworts. Eine UART-Kennung allein identifiziert keinen Scooter.
+Schalte den Scooter ein, trenne andere Bluetooth-Apps und stelle sicher, dass ein aktiver Adapter oder Proxy in Reichweite ist. Ab Version 2.1 wertet die Suche die Meldungen aller Empfänger für dieselbe Adresse aus. Im Bluetooth-Monitor unter **Einstellungen → Bluetooth → Advertisements** kannst du prüfen, ob der Scooter überhaupt empfangen wird.
+
+- **Vollständiger BLE-Name** – Wähle dein Modell anhand der letzten vier Zeichen aus.
+- **Name fehlt oder ist gekürzt** – Wähle einen passenden Vorschlag mit Fragezeichen oder **Adresse und Seriennummer eingeben**. Verwende die Bluetooth-Adresse aus Home Assistant und den vollständigen BLE-Namen vom Typenschild. Die macOS-Geräte-UUID ist keine Bluetooth-Adresse. Auch andere Geräte können BLE UART verwenden. Prüfe die Adresse vor der Anmeldung. Die Integration verbindet sich nur mit dem ausgewählten Gerät und prüft beim Einrichten die Seriennummer und eine Messung.
+- **Keine Treffer** – Der Dialog zeigt die Anzahl verbindungsfähiger Scanner, die Anzahl gespeicherter BLE-Adressen und mögliche Kandidaten ohne Verbindungsweg. Beim GT3 D wurden Herstellerkennung `0x434E` und Nordic UART beobachtet. Ein möglicher Treffer ist noch kein bestätigter Scooter. Wenn Home Assistant die Adresse nicht empfängt, schalte den Scooter direkt neben dem Empfänger ein und wiederhole die Suche. Prüfe für den Namensempfang den Scanmodus und für den Datenabruf die aktiven GATT-Verbindungen des Proxys.
 
 ## Installation
 
