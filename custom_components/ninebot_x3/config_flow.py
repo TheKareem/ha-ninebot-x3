@@ -18,6 +18,7 @@ from . import protocol
 from .const import DEFAULTS, DOMAIN
 from .discovery import sighting
 from .migration import MIGRATE_FROM, legacy_entries
+from .pairing_flow import PairingFlow
 from .profiles import MODELS, SERIAL, entry_model, identify
 
 RESCAN = "rescan"
@@ -35,7 +36,7 @@ def label(name):
     return f"{model.label if model else 'Ninebot X3?'} · {name[-4:]}"
 
 
-class X3Flow(ConfigFlow, domain=DOMAIN):
+class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
     @staticmethod
@@ -269,13 +270,15 @@ class X3Flow(ConfigFlow, domain=DOMAIN):
         )
         errors = {}
         if user_input is not None:
+            selected = model or MODELS[user_input["profile"]]
+            generation = user_input.get("generation", generation)
+            if not user_input.get(CONF_PASSWORD, "").strip():
+                return await self._guide(step, entry, name, address, selected, generation)
             try:
                 key = protocol.parse_key(user_input[CONF_PASSWORD])
             except ValueError:
                 errors[CONF_PASSWORD] = "bad_format"
             else:
-                selected = model or MODELS[user_input["profile"]]
-                generation = user_input.get("generation", generation)
                 device = bluetooth.async_ble_device_from_address(
                     self.hass, address, connectable=True
                 )
@@ -309,23 +312,8 @@ class X3Flow(ConfigFlow, domain=DOMAIN):
                     ):
                         errors["base"] = "cannot_connect"
                     else:
-                        data = {
-                            CONF_ADDRESS: address,
-                            CONF_PASSWORD: key.hex(),
-                            "profile": selected.key,
-                            "generation": generation,
-                        }
-                        if entry:
-                            return self.async_update_reload_and_abort(
-                                entry,
-                                data_updates=data,
-                                reason="reauth_successful"
-                                if step == "reauth_confirm"
-                                else "reconfigure_successful",
-                            )
-                        self._abort_if_unique_id_configured()
-                        return self.async_create_entry(
-                            title=f"{selected.label} · {name[-4:]}", data=data
+                        return self._finish_credentials(
+                            step, entry, name, address, key, selected, generation
                         )
         schema = {}
         if not model:
@@ -341,7 +329,7 @@ class X3Flow(ConfigFlow, domain=DOMAIN):
         schema[vol.Required("generation", default=generation)] = selector.SelectSelector(
             selector.SelectSelectorConfig(options=["gen2", "gen3"], translation_key="generation")
         )
-        schema[vol.Required(CONF_PASSWORD)] = PASSWORD
+        schema[vol.Optional(CONF_PASSWORD)] = PASSWORD
         return self.async_show_form(
             step_id=step,
             data_schema=vol.Schema(schema),
@@ -351,6 +339,24 @@ class X3Flow(ConfigFlow, domain=DOMAIN):
             },
             errors=errors,
         )
+
+    def _finish_credentials(self, step, entry, name, address, key, selected, generation):
+        data = {
+            CONF_ADDRESS: address,
+            CONF_PASSWORD: key.hex(),
+            "profile": selected.key,
+            "generation": generation,
+        }
+        if entry:
+            return self.async_update_reload_and_abort(
+                entry,
+                data_updates=data,
+                reason="reauth_successful"
+                if step == "reauth_confirm"
+                else "reconfigure_successful",
+            )
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(title=f"{selected.label} · {name[-4:]}", data=data)
 
 
 class X3Options(OptionsFlowWithReload):

@@ -1,9 +1,10 @@
 """ninebot-x3-ha local Bluetooth integration for the Segway Ninebot X3."""
 
-from homeassistant.const import Platform
+from homeassistant.const import CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 
+from . import pairing
 from .const import DOMAIN
 from .coordinator import X3Coordinator, X3Entry
 from .migration import async_adopt, async_finish_adoption
@@ -18,6 +19,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: X3Entry) -> bool:
     coordinator.listen()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await async_finish_adoption(hass, entry)
+    # Retain interrupted pairing data until HA has accepted a verified entry.
+    if entry.unique_id:
+        await pairing.clear_if_verified(hass, entry.unique_id, entry.data[CONF_PASSWORD])
     entry.async_create_background_task(
         hass, coordinator.async_request_refresh(), "Ninebot X3 initial data"
     )
@@ -26,3 +30,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: X3Entry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: X3Entry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: X3Entry) -> None:
+    if entry.unique_id:
+        await pairing.pending_store(hass, entry.unique_id).async_remove()

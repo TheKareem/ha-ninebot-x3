@@ -1,0 +1,235 @@
+"""Exercise the owner's guided setup without access to any real adapter."""
+
+import asyncio
+import shutil
+from contextlib import asynccontextmanager
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+import scootscoot as sc
+from homeassistant import bootstrap, config_entries, loader
+from homeassistant.components import bluetooth
+from homeassistant.core import HomeAssistant
+from scootscoot.crypto import CryptoStatus, NbCrypto
+from scootscoot.framing import BT_ID, CMD_AUTH, CMD_PRE_COMM, CMD_SET_PWD, SYNC1
+from test_integration import ADDRESS, RADIO, SERIAL
+
+from custom_components.ninebot_x3 import pairing, protocol
+from custom_components.ninebot_x3.const import DOMAIN
+from custom_components.ninebot_x3.profiles import GT3_D, MODELS
+
+KEY = bytes(range(16))
+
+
+class Channel:
+    """Simulated owner-confirmed AuthV2 replies with no radio or real credentials."""
+
+    def __init__(self, model=GT3_D, generation="gen2", serial=SERIAL, answers=(0, 1)):
+        suite = model.transport(generation).crypto
+        self.board = model.ble
+        self.sync = suite.sync2
+        self.serial = serial.encode()
+        self.crypto = NbCrypto(ecb_input=suite.ecb_input)
+        self.crypto.set_key(self.serial, suite.initial_key2)
+        self.commands = []
+        self.answers = iter(answers)
+        self.auth = bytes(reversed(range(16)))
+
+    def reply(self, cmd, index, payload=b""):
+        frame = bytes([SYNC1, self.sync, len(payload), self.board, BT_ID, cmd, index]) + payload
+        self.response = self.crypto.encrypt(frame)
+
+    async def send(self, raw):
+        plain, status = self.crypto.decrypt(raw)
+        assert status == CryptoStatus.OK
+        cmd = plain[5]
+        self.commands.append(cmd)
+        if cmd == CMD_PRE_COMM:
+            self.reply(cmd, 1, self.auth + self.serial)
+            self.crypto.set_auth_param(self.auth)
+            self.crypto.start_sn()
+            self.crypto.set_key(self.serial, self.auth)
+        elif cmd == CMD_SET_PWD:
+            assert plain[7:] == KEY
+            index = next(self.answers)
+            self.reply(cmd, index)
+            if index == 1:
+                self.crypto.set_key(KEY, self.auth)
+        else:
+            assert cmd == CMD_AUTH and plain[7:] == self.serial
+            self.reply(cmd, 1)
+
+    async def recv(self, seconds):
+        return self.response
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "model,gen,serial", [(GT3_D, "gen2", SERIAL), (MODELS["f3"], "gen3", "1EFDA1234A5678")]
+)
+async def test_poll_same_key_until_button(monkeypatch, model, gen, serial):
+    channel = Channel(model, gen, serial)
+    save = AsyncMock(return_value=KEY)
+    monkeypatch.setattr(pairing, "POLL_SECONDS", 0.001)
+    assert await pairing.negotiate(channel, serial, model, gen, save) == KEY
+    assert channel.commands == [CMD_PRE_COMM, CMD_SET_PWD, CMD_SET_PWD, CMD_AUTH]
+    save.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_rejection_stops_and_identity_checked_before_write():
+    save = AsyncMock(return_value=KEY)
+    channel = Channel(answers=(2,))
+    with pytest.raises(sc.AuthenticationFailed):
+        await pairing.negotiate(channel, SERIAL, GT3_D, "gen2", save)
+    assert channel.commands == [CMD_PRE_COMM, CMD_SET_PWD]
+    channel = Channel()
+    channel.serial = b"03SDG1234A1234"
+    save.reset_mock()
+    with pytest.raises(pairing.WrongScooter):
+        await pairing.negotiate(channel, SERIAL, GT3_D, "gen2", save)
+    save.assert_not_awaited()
+    assert channel.commands == [CMD_PRE_COMM]
+
+
+@pytest.mark.asyncio
+async def test_unconfirmed_or_unstored_never_authenticates(monkeypatch):
+    save = AsyncMock(side_effect=pairing.StorageFailure)
+    channel = Channel()
+    with pytest.raises(pairing.StorageFailure):
+        await pairing.negotiate(channel, SERIAL, GT3_D, "gen2", save)
+    assert channel.commands == [CMD_PRE_COMM]
+    channel = Channel()
+    monkeypatch.setattr(pairing, "CONFIRM_SECONDS", 0.02)
+    with pytest.raises(sc.PairingTimeout):
+        await pairing.negotiate(channel, SERIAL, GT3_D, "gen2", AsyncMock(return_value=KEY))
+    assert channel.commands == [CMD_PRE_COMM, CMD_SET_PWD]
+
+
+@pytest.mark.asyncio
+async def test_ha_assistant(tmp_path, monkeypatch, caplog):
+    shutil.copytree(Path(__file__).parents[1] / "custom_components", tmp_path / "custom_components")
+    hass = HomeAssistant(str(tmp_path))
+    loader.async_setup(hass)
+    hass.config.skip_pip = True
+    cfg = hass.config_entries = config_entries.ConfigEntries(hass, {})
+    await loader.async_get_custom_components(hass)
+    assert await bootstrap.async_load_base_functionality(hass)
+    hass.config.components.update({"bluetooth_adapters", "bluetooth"})
+    info = SimpleNamespace(name=SERIAL, address=ADDRESS, device=RADIO, connectable=True)
+    monkeypatch.setattr(bluetooth, "async_ble_device_from_address", Mock(return_value=RADIO))
+    monkeypatch.setattr(bluetooth, "async_last_service_info", Mock(return_value=None))
+    monkeypatch.setattr(bluetooth, "async_register_callback", Mock(return_value=lambda: None))
+    monkeypatch.setattr(bluetooth, "async_track_unavailable", Mock(return_value=lambda: None))
+    saved = []
+
+    async def start(hass, device, name, model, generation):
+        key = await pairing.prepare_key(hass, name)
+        saved.append(key)
+        assert key == await pairing.prepare_key(hass, name)
+        raise sc.PairingTimeout
+
+    real_provision = pairing.provision
+    submit = AsyncMock(side_effect=start)
+    check = AsyncMock()
+    monkeypatch.setattr(pairing, "provision", submit)
+    monkeypatch.setattr(protocol, "validate", check)
+    try:
+        initial = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=info)
+        fid = initial["flow_id"]
+        guide = await cfg.flow.async_configure(fid, {})
+        assert guide["step_id"] == "pair_guide"
+        refused = await cfg.flow.async_configure(fid, {"action": "pair"})
+        assert refused["errors"] == {"confirm": "consent_required"}
+        submit.assert_not_awaited()
+        back = await cfg.flow.async_configure(fid, {"action": "existing"})
+        assert back["step_id"] == "credentials"
+        await cfg.flow.async_configure(fid, {})
+        active = hass.data.setdefault(f"{DOMAIN}_pairing", set())
+        active.add(SERIAL)
+        await cfg.flow.async_configure(fid, {"action": "pair", "confirm": True})
+        await hass.async_block_till_done()
+        busy = await cfg.flow.async_configure(fid, {})
+        assert busy["errors"] == {"base": "busy"}
+        submit.assert_not_awaited()
+        active.clear()
+        running = await cfg.flow.async_configure(fid, {"action": "pair", "confirm": True})
+        assert running["progress_action"] == "press_button"
+        await hass.async_block_till_done()
+        retry = await cfg.flow.async_configure(fid)
+        assert retry["errors"] == {"base": "pair_timeout"}
+        assert retry["data_schema"]({})["action"] == "recover"
+        assert not cfg.async_entries(DOMAIN)
+        cfg.flow.async_abort(fid)
+        flow = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=info)
+        fid = flow["flow_id"]
+        guide = await cfg.flow.async_configure(fid, {})
+        assert guide["data_schema"]({})["action"] == "recover"
+        assert saved[0].hex() not in str(guide)
+        running = await cfg.flow.async_configure(fid, {"action": "recover"})
+        assert running["progress_action"] == "verify_password"
+        await hass.async_block_till_done()
+        result = await cfg.flow.async_configure(fid)
+        assert result["type"] == "create_entry"
+        entry = result["result"]
+        assert entry.data["password"] == saved[0].hex()
+        check.assert_awaited_once_with(RADIO, SERIAL, saved[0], GT3_D, "gen2")
+        submit.assert_awaited_once()
+        await hass.async_block_till_done()
+        assert await pairing.pending_key(hass, SERIAL) is None
+        assert saved[0].hex() not in caplog.text
+        # Test successful provisioning via the real assistant and a simulated GATT link.
+        channel = Channel(answers=(1,))
+        disconnected = asyncio.Event()
+
+        @asynccontextmanager
+        async def open_link(device, profile):
+            try:
+                yield channel
+            finally:
+                disconnected.set()
+
+        async def check_reconnect(device, name, key, model, gen):
+            assert disconnected.is_set() and key == KEY
+            assert entry.runtime_data.pairing_guard().locked()
+
+        monkeypatch.setattr(pairing, "provision", real_provision)
+        monkeypatch.setattr(pairing, "pairing_link", open_link)
+        monkeypatch.setattr(pairing, "secrets", SimpleNamespace(token_bytes=lambda n: KEY))
+        verify = AsyncMock(side_effect=check_reconnect)
+        monkeypatch.setattr(protocol, "validate", verify)
+        change = await cfg.flow.async_init(
+            DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id}
+        )
+        fid = change["flow_id"]
+        await cfg.flow.async_configure(fid, {})
+        running = await cfg.flow.async_configure(fid, {"action": "pair", "confirm": True})
+        assert running["progress_action"] == "press_button"
+        await hass.async_block_till_done()
+        success = await cfg.flow.async_configure(fid)
+        assert success["reason"] == "reconfigure_successful"
+        await hass.async_block_till_done()
+        assert channel.commands == [CMD_PRE_COMM, CMD_SET_PWD, CMD_AUTH]
+        verify.assert_awaited_once()
+        assert entry.data["password"] == KEY.hex()
+        assert await pairing.pending_key(hass, SERIAL) is None
+        assert KEY.hex() not in caplog.text
+        assert await cfg.async_unload(entry.entry_id)
+    finally:
+        await hass.async_stop(force=True)
+
+
+@pytest.mark.asyncio
+async def test_abort_releases_connection(monkeypatch):
+    client = Mock(disconnect=AsyncMock())
+    channel = Mock(start=AsyncMock(), stop=AsyncMock())
+    monkeypatch.setattr(pairing, "establish_connection", AsyncMock(return_value=client))
+    monkeypatch.setattr(pairing, "select_transport", Mock(return_value=object()))
+    monkeypatch.setattr(pairing, "BleTransport", Mock(return_value=channel))
+    with pytest.raises(asyncio.CancelledError):
+        async with pairing.pairing_link(RADIO, GT3_D.transport("gen2")):
+            raise asyncio.CancelledError
+    channel.stop.assert_awaited_once()
+    client.disconnect.assert_awaited_once()

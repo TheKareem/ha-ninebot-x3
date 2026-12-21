@@ -94,6 +94,10 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
             self._active_task.cancel()
             await asyncio.gather(self._active_task, return_exceptions=True)
 
+    def pairing_guard(self):
+        """Keep telemetry off the scooter's single GATT slot during owner setup."""
+        return self._lock
+
     async def refresh_details(self):
         self._force = True
         await self.async_request_refresh()

@@ -127,7 +127,7 @@ def test_translations_and_metadata():
     assert (ROOT / "brand" / "icon.png").is_file()
     hacs = json.loads((ROOT.parents[1] / "hacs.json").read_text())
     assert manifest["name"] == hacs["name"] == "ninebot-x3-ha"
-    assert manifest["version"] == "2.1.0"
+    assert manifest["version"] == "2.2.0"
     assert {item["local_name"] for item in manifest["bluetooth"] if "local_name" in item} == {
         p + "*" for p in PREFIXES
     }

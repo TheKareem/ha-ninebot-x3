@@ -2,7 +2,7 @@
 
 [Umstieg von 1.x](#umstieg-von-1x-auf-20) · [Mit HACS installieren](#hacs) · [Manuelle Installation](#direkt-aus-dem-installationspaket) · [Alle Entitäten](ENTITAETEN.md) · [ESPHome-Beispiel](examples/esphome-bluetooth-proxy.yaml) · [Quellen](NOTICE.md)
 
-Lokale Home-Assistant-Integration für **Segway und Ninebot X3**. Sie liest Scooter der dritten Generation über Bluetooth Low Energy aus. Das Fahrzeugmodell bestimmt den Leseplan. Die Anmeldung verwendet das vorhandene BLE-Passwort des Scooters. Im Betrieb ist keine Segway-Cloud erforderlich. Für die Erstinstallation und Updates wird üblicherweise Internetzugang benötigt.
+Lokale Home-Assistant-Integration für **Segway und Ninebot X3**. Sie liest Scooter der dritten Generation über Bluetooth Low Energy aus. Das Fahrzeugmodell bestimmt den Leseplan. Die Anmeldung verwendet ein vorhandenes BLE-Passwort oder den integrierten Kopplungsassistenten. Im Betrieb ist keine Segway-Cloud erforderlich. Für die Erstinstallation und Updates wird üblicherweise Internetzugang benötigt.
 
 ## Modelle und Teststand
 
@@ -20,7 +20,7 @@ Lokale Home-Assistant-Integration für **Segway und Ninebot X3**. Sie liest Scoo
 Die Tabelle beschreibt den implementierten Leseplan. Bei den experimentellen Profilen stehen eine Anmeldung am jeweiligen Fahrzeug und die Prüfung von Registerbelegung, Zellzahl und Einheiten noch aus. Datenumfang und BLE-Namen können je nach Land und Firmware abweichen. Die Präfixe sind Hinweise aus den [Modellquellen](NOTICE.md). Die Einrichtung prüft die Seriennummer und verlangt eine plausible Antwort auf eine Leseanfrage.
 
 - Home Assistant verwaltet lokale Adapter und aktive ESPHome Bluetooth Proxys über die [Bluetooth-Integration](https://contributors.home-assistant.io/core/integrations/bluetooth/).
-- Es gibt Sensoren, Binärsensoren und eine Schaltfläche für die vollständige Abfrage. Die Integration koppelt keine neuen Geräte und sendet keine Befehle zum Steuern oder Verändern des Scooters.
+- Es gibt Sensoren, Binärsensoren und eine Schaltfläche für die vollständige Abfrage. Die automatische Suche und die Messwertabfragen ändern keine Einstellungen am Scooter. Nur der ausdrücklich bestätigte Kopplungsassistent kann ein BLE-Passwort setzen.
 
 ## Umstieg von 1.x auf 2.0
 
@@ -45,16 +45,32 @@ Schalte den Scooter ein, trenne andere Bluetooth-Apps und stelle sicher, dass ei
 - **Name fehlt oder ist gekürzt** – Wähle einen passenden Vorschlag mit Fragezeichen oder **Adresse und Seriennummer eingeben**. Verwende die Bluetooth-Adresse aus Home Assistant und den vollständigen BLE-Namen vom Typenschild. Die macOS-Geräte-UUID ist keine Bluetooth-Adresse. Auch andere Geräte können BLE UART verwenden. Prüfe die Adresse vor der Anmeldung. Die Integration verbindet sich nur mit dem ausgewählten Gerät und prüft beim Einrichten die Seriennummer und eine Messung.
 - **Keine Treffer** – Der Dialog zeigt die Anzahl verbindungsfähiger Scanner, die Anzahl gespeicherter BLE-Adressen und mögliche Kandidaten ohne Verbindungsweg. Beim GT3 D wurden Herstellerkennung `0x434E` und Nordic UART beobachtet. Ein möglicher Treffer ist noch kein bestätigter Scooter. Wenn Home Assistant die Adresse nicht empfängt, schalte den Scooter direkt neben dem Empfänger ein und wiederhole die Suche. Prüfe für den Namensempfang den Scanmodus und für den Datenabruf die aktiven GATT-Verbindungen des Proxys.
 
+## Kopplungsassistent
+
+Seit Version 2.2 gibt es den Assistenten bei der Einrichtung, bei **Neu konfigurieren** und bei erneuter Anmeldung. Eine bestehende Anmeldung lässt sich mit dem Feld `password` aus einem eigenen Sitzungsexport weiterverwenden. Bei der Neukopplung handelt Home Assistant mit dem Scooter ein Passwort aus. Der Assistent liest keine Schlüssel aus anderen Apps aus.
+
+**Eine neue Kopplung kann anderen Apps den Zugang entziehen.** Sichere einen vorhandenen Sitzungsexport vor dem Wechsel. Manche Geräte lehnen eine erneute Kopplung ab. Verwende dann das bisherige Passwort.
+
+1. Wähle deinen Scooter aus und kontrolliere das Modell und die letzten vier Zeichen der Seriennummer. Bleibe neben dem eingeschalteten, stehenden Scooter und trenne andere Bluetooth-Apps.
+2. Wähle das BLE-Protokoll. Beim getesteten GT3 D war es **Gen2**. Lasse das Passwortfeld leer und gehe weiter.
+3. Überprüfe die BLE-Adresse. Wähle **Neues BLE-Passwort mit dem Scooter vereinbaren** und bestätige den Hinweis zum möglichen Zugangsverlust.
+4. Sobald der Scooter dazu auffordert, bestätige **einmal** mit der Taste am Fahrzeug. Das Bestätigungsfenster dauert maximal 60 Sekunden. Home Assistant fragt währenddessen im Abstand von etwa zwei Sekunden mit demselben Passwort nach.
+5. Lass das Fenster offen. Home Assistant meldet sich an, trennt die Verbindung und prüft nach erneuter Verbindung die Seriennummer und eine Messung. Erst danach wird der Eintrag erstellt oder aktualisiert.
+
+**Bei einem Abbruch** öffnest du den Assistenten erneut und wählst zunächst **Gespeicherten Versuch prüfen, ohne neu zu koppeln**. Diese Aktion setzt kein Passwort. Vor der ersten Passwortanfrage legt Home Assistant eine private lokale Wiederherstellungskopie in `.storage` an. Ein unterbrochener Versuch bleibt dort für die Wiederaufnahme erhalten. Nach erfolgreicher Einrichtung entfernt die Integration die passende Kopie. Schütze den Konfigurationsordner und seine Sicherungen. Veröffentliche keine BLE-Mitschnitte oder Rohdatenprotokolle.
+
+Der Ablauf orientiert sich an der [AuthV2-Referenz und CLI](NOTICE.md). Am GT3 D wurden der Ablauf mit der CLI und die Identitätsprüfung mit der HA-Komponente über macOS erprobt. Die vollständige Kopplung in Home Assistant wurde mit simuliertem Funkgerät getestet. Weitere Profile und die Kopplung über einen physischen ESPHome-Proxy sind experimentell.
+
 ## Installation
 
-Vorausgesetzt werden Home Assistant Core ab **2026.12.0**, die Bluetooth-Integration mit mindestens einem verbindungsfähigen Adapter und ein vorhandenes 16-Byte-BLE-Passwort. Getestet mit Home Assistant Core 2026.12.3 und Python 3.14. Es ist kein zusätzliches Python-Skript auf dem ESP erforderlich.
+Vorausgesetzt werden Home Assistant Core ab **2026.12.0**, die Bluetooth-Integration mit mindestens einem verbindungsfähigen Adapter sowie ein vorhandenes BLE-Passwort oder einen Scooter, der die lokale Kopplung unterstützt. Getestet mit Home Assistant Core 2026.12.3 und Python 3.14. Es ist kein zusätzliches Python-Skript auf dem ESP erforderlich.
 
 ### Direkt aus dem Installationspaket
 
 1. Lade den Quellcode über **Code → Download ZIP** herunter. Entpacke den Ordner `custom_components/ninebot_x3` in den Ordner `custom_components` deines Home-Assistant-Konfigurationsverzeichnisses. Prüfe den Pfad `/config/custom_components/ninebot_x3/manifest.json`.
 2. Starte Home Assistant vollständig neu.
 3. Schalte den Scooter ein und trenne andere aktive Bluetooth-Verbindungen zum Scooter. Öffne **Einstellungen → Geräte & Dienste**. Richte das entdeckte Gerät ein. Alternativ wähle **Integration hinzufügen → ninebot-x3-ha** und das Fahrzeug anhand der letzten vier Zeichen aus.
-4. Wähle die BLE-Generation entsprechend dem Feld `gen` deines Sitzungsexports. Die Vorgabe ist ein Modellvorschlag. Übernimm aus dem eigenen Sitzungsexport nur den Wert des Felds `password` ohne Anführungszeichen. Das Eingabefeld akzeptiert 32 Hexzeichen oder Base64 für 16 Byte. Home Assistant ermittelt die Adresse selbst. Die macOS-Geräte-UUID und die komplette JSON-Datei werden nicht benötigt.
+4. **Ohne Passwort** lässt du das Feld leer und folgst dem [Kopplungsassistenten](#kopplungsassistent). **Mit Passwort** wähle die BLE-Generation entsprechend dem Feld `gen` deines Sitzungsexports. Die Vorgabe ist ein Modellvorschlag. Übernimm aus dem eigenen Sitzungsexport nur den Wert des Felds `password` ohne Anführungszeichen. Das Eingabefeld akzeptiert 32 Hexzeichen oder Base64 für 16 Byte. Home Assistant ermittelt die Adresse selbst. Die macOS-Geräte-UUID und die komplette JSON-Datei werden nicht benötigt.
 5. Prüfe nach der ersten Abfrage **Akkustand**, **Akkuspannung**, **Zellspannungsdifferenz** und den Zeitstempel der letzten erfolgreichen Abfrage. Unter **Konfigurieren** kannst du Intervalle und optionale Messungen anpassen.
 
 Das Passwort wird wie andere Zugangsdaten im lokalen Konfigurationseintrag gespeichert. Beschränke den Zugriff auf `.storage` und schütze die Backups. Teile weder den Sitzungsexport noch Konfigurationseinträge in einem Issue. Die integrierte Diagnose enthält nur Statusdaten, Optionen und Feldnamen. Über **Neu konfigurieren** lässt sich ein geändertes Passwort erneut prüfen.
