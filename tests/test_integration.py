@@ -679,6 +679,47 @@ async def test_greeting_reveals_the_write_size(tmp_path, monkeypatch, caplog):
         assert "write_limit=43" in summary(caplog)
 
 
+@pytest.mark.asyncio
+async def test_incomplete_service_list_is_looked_up_again(tmp_path, monkeypatch, caplog):
+    """Replay the ZT3 attempt of 22:40, then the same fault during a regular poll."""
+    monkeypatch.setattr("custom_components.ha_ninebot_x3.link.REDISCOVERY_SECONDS", 0)
+    caplog.set_level(logging.DEBUG, logger="custom_components.ha_ninebot_x3")
+    scooter = simulated_scooter()
+    scooter.stale_services = "once"
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        created = await attempt(hass, flow_id)
+        assert created["type"] == "create_entry"
+        await hass.async_block_till_done()
+        assert "service_refreshes=1" in summary(caplog)
+        first, second = scooter.links[:2]
+        assert first.cleared and not first.is_connected and not first.writes
+        assert second.commands[:2] == [CMD_PRE_COMM, CMD_SET_PWD]
+        assert not any(link.cleared for link in scooter.links[1:])
+        coordinator = created["result"].runtime_data
+        links = len(scooter.links)
+        scooter.stale_services = "once"
+        coordinator._due = 0
+        await coordinator.async_refresh()
+        assert coordinator.data["status"] == "ok" and len(scooter.links) == links + 2
+        assert len(scooter.offered) == 1
+        assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+async def test_missing_service_ends_after_one_more_lookup(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr("custom_components.ha_ninebot_x3.link.REDISCOVERY_SECONDS", 0)
+    scooter = simulated_scooter()
+    scooter.stale_services = "always"
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        failed = await attempt(hass, flow_id)
+        assert failed["errors"] == {"base": "pair_failed"}
+        assert "stage=select_service error=ServiceNotFound" in summary(caplog)
+        assert "fault=service_missing" in summary(caplog)
+        assert len(scooter.links) == 2 and not scooter.offered
+        assert not any(link.is_connected or link.writes for link in scooter.links)
+        assert not hass.config_entries.async_entries(DOMAIN)
+
+
 STORED = b"\xaa" * 16  # The password that the simulated scooter already holds.
 WRONG = b"\xbb" * 16
 

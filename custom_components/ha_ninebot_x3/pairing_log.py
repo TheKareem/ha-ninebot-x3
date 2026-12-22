@@ -17,6 +17,7 @@ _FAULTS = (
     ("expected cmd", "unexpected_command"),
     ("the vehicle did not answer", "no_reply"),
     ("AUTH rejected", "rejected"),
+    ("no candidate service had both", "service_missing"),
 )
 
 
@@ -45,6 +46,7 @@ class PairingTrace:
         self.timeline = []
         self.pending = 0
         self.lookups = 0
+        self.incomplete_lists = 0
         self.refused = "0"
         self.refusals = 0
         self.link_loss = "none"
@@ -106,6 +108,13 @@ class PairingTrace:
             self.pending,
         )
 
+    def incomplete(self, characteristics: int):
+        """Record a service list without the scooter's UART. Only its size is logged."""
+        self.incomplete_lists += 1
+        _LOGGER.debug(
+            "Pairing attempt=%d service_missing characteristics=%d", self.attempt, characteristics
+        )
+
     def refuse(self, label: LiteralString, mode: LiteralString):
         """Name the kind of key behind the latest unreadable reply, never the key itself."""
         self.refusals += 1
@@ -130,6 +139,7 @@ class PairingTrace:
             logging.WARNING if result and result != "cancelled" else logging.DEBUG,
             "Pairing attempt=%d result=%s stage=%s error=%s cause=%s fault=%s elapsed_ms=%d "
             "confirmation=%s pending=%d refused=%s link_loss=%s reconnect_lookups=%d "
+            "service_refreshes=%d "
             "stored_password=%s/%s login_reply=%s write_limit=%d tx=[%s] rx=[%s] "
             "durations_ms=[%s]",
             self.attempt,
@@ -144,6 +154,7 @@ class PairingTrace:
             self.refused,
             self.link_loss,
             self.lookups,
+            self.incomplete_lists,
             self.password_flags["pairing"],
             self.password_flags["login"],
             self.login_reply,

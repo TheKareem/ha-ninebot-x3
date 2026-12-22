@@ -394,6 +394,7 @@ async def test_abort_releases_connection(monkeypatch):
     channel = Mock(start=AsyncMock(), stop=AsyncMock())
     monkeypatch.setattr(pairing, "establish_connection", AsyncMock(return_value=client))
     monkeypatch.setattr(pairing, "select_transport", Mock(return_value=pairing.NORDIC_UART))
+    monkeypatch.setattr(link, "select_transport", Mock())
     monkeypatch.setattr(pairing, "BleTransport", Mock(return_value=channel))
     with pytest.raises(asyncio.CancelledError):
         async with pairing.pairing_link(
@@ -413,6 +414,7 @@ async def test_pairing_disconnect_diagnostics(monkeypatch, caplog, dropped):
     channel = Mock(start=AsyncMock(), stop=AsyncMock())
     monkeypatch.setattr(pairing, "establish_connection", connect)
     monkeypatch.setattr(pairing, "select_transport", Mock(return_value=pairing.NORDIC_UART))
+    monkeypatch.setattr(link, "select_transport", Mock())
     monkeypatch.setattr(pairing, "BleTransport", Mock(return_value=channel))
     trace = pairing_log.PairingTrace()
     async with pairing.pairing_link(RADIO, GT3_D.transport("gen2"), trace=trace):
@@ -520,6 +522,7 @@ async def test_proxy_backend_is_recognized(monkeypatch):
     client = Mock(backend_id=type(partial(object)).__name__, disconnect=AsyncMock())
     monkeypatch.setattr(pairing, "establish_connection", AsyncMock(return_value=client))
     monkeypatch.setattr(pairing, "select_transport", Mock(return_value=pairing.NORDIC_UART))
+    monkeypatch.setattr(link, "select_transport", Mock())
     monkeypatch.setattr(
         pairing, "BleTransport", Mock(return_value=Mock(start=AsyncMock(), stop=AsyncMock()))
     )
