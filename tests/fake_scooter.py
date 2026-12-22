@@ -24,7 +24,7 @@ class FakeScooter:
     """Password storage survives a disconnect. Every connection has new session keys.
 
     on_password: confirm, pending, silent (ignored), lost_ack (stored), reject or drop.
-    on_login: a prepared incorrect reply to AUTH, or None for normal behavior.
+    on_login: silent (ignore a wrong password, as observed on a GT3 D), a prepared incorrect reply to AUTH, or None for normal behavior.
     whole_frames: model firmware that ignores a frame split across several writes.
     """
 
@@ -36,6 +36,7 @@ class FakeScooter:
         self.on_password = "confirm"
         self.on_login = None
         self.whole_frames = False
+        self.ignored_requests = 0
         self.offered = []
         self.asked = asyncio.Event()
         self.links = []
@@ -101,6 +102,8 @@ class FakeLink:
             if self.crypto.decrypt(raw)[1] != CryptoStatus.OK:
                 self.crypto.set_key(scooter.password, scooter.auth)
                 if self.crypto.decrypt(raw)[1] != CryptoStatus.OK:
+                    if scooter.on_login == "silent":
+                        return
                     # Assumed behavior for a wrong password: answer with the stored key.
                     self.commands.append(CMD_AUTH)
                     self.send(CMD_AUTH, 0)
@@ -115,8 +118,10 @@ class FakeLink:
             self.crypto.set_auth_param(scooter.auth)
             self.crypto.start_sn()
         elif cmd == CMD_SET_PWD:
-            scooter.offered.append(data)
-            await self.answer_password(data)
+            if data not in scooter.offered:
+                scooter.offered.append(data)
+            if self.commands.count(CMD_SET_PWD) > scooter.ignored_requests:
+                await self.answer_password(data)
             scooter.asked.set()
         elif cmd == CMD_AUTH:
             if scooter.on_login == "rejected":

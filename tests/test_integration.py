@@ -557,7 +557,72 @@ async def test_split_frames_on_linux(tmp_path, monkeypatch, caplog, write_size, 
         result = await attempt(hass, flow_id)
         assert (result["type"] == "create_entry") is paired
         if not paired:
-            assert result["errors"] == {"base": "pair_reconnect_failed"}
+            assert result["errors"] == {"base": "pair_password_kept"}
             assert "write_limit=20" in summary(caplog)
             assert "set_pwd_send:1/2" in summary(caplog)
             assert "fault=no_reply" in summary(caplog)
+
+
+@pytest.mark.asyncio
+async def test_scooter_keeps_its_previous_password(tmp_path, monkeypatch, caplog):
+    """Replay the GT3 D test of 22 December: every frame sent whole, two silent steps."""
+    monkeypatch.setattr("scootscoot.handshake.AUTH_TIMEOUT", 0.02)
+    scooter = simulated_scooter(write_size=248)
+    scooter.on_password = scooter.on_login = "silent"
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        failed = await attempt(hass, flow_id)
+        assert failed["errors"] == {"base": "pair_password_kept"}
+        line = summary(caplog)
+        for part in (
+            "stage=login_auth error=HandshakeFailed cause=TimeoutError fault=no_reply",
+            "stored_password=yes/yes login_reply=none write_limit=248",
+            "tx=[pre_comm_send:1/1,set_pwd_send:1/1,login_greeting:1/1,login_auth:3/3]",
+            "button_wait:0/0/0/0,login_greeting:3/1/0/0,login_auth:0/0/0/0",
+        ):
+            assert part in line
+        assert len(scooter.offered) == 1
+        assert not hass.config_entries.async_entries(DOMAIN)
+        assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["confirm", "pending"])
+async def test_ignored_request_is_repeated_with_the_same_password(
+    tmp_path, monkeypatch, caplog, mode
+):
+    """Repeat while the scooter is silent. Stop as soon as it asks for the button."""
+    scooter = simulated_scooter()
+    scooter.on_password = mode
+    scooter.on_login = "silent" if mode == "pending" else None
+    scooter.ignored_requests = 2
+    monkeypatch.setattr("scootscoot.handshake.AUTH_TIMEOUT", 0.02)
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        monkeypatch.setattr(pairing, "RESEND_SECONDS", 0.02)
+        monkeypatch.setattr(pairing, "CONFIRM_SECONDS", 0.5)
+        result = await attempt(hass, flow_id)
+        assert scooter.links[0].commands.count(CMD_SET_PWD) == 3
+        assert len(scooter.offered) == 1
+        assert all(CMD_SET_PWD not in link.commands for link in scooter.links[1:])
+        if mode == "confirm":
+            assert result["type"] == "create_entry"
+            assert result["result"].data["password"] == scooter.offered[0].hex()
+        else:
+            assert "pending=1" in summary(caplog)
+            assert "button_wait:2/2" in summary(caplog)
+        assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+async def test_link_loss_while_repeating_still_verifies(tmp_path, monkeypatch, caplog):
+    scooter = simulated_scooter()
+    scooter.on_password = "lost_ack"
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        monkeypatch.setattr(pairing, "RESEND_SECONDS", 0.05)
+        monkeypatch.setattr(pairing, "CONFIRM_SECONDS", 30)
+        await hass.config_entries.flow.async_configure(flow_id, {"confirm": True})
+        await asyncio.wait_for(scooter.asked.wait(), 5)
+        await scooter.links[0].disconnect()
+        await hass.async_block_till_done()
+        result = await hass.config_entries.flow.async_configure(flow_id)
+        assert result["type"] == "create_entry"
+        assert result["result"].data["password"] == scooter.offered[0].hex()
