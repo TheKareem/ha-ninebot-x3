@@ -1,4 +1,4 @@
-# ninebot-x3-ha · Entitäten nach Modell
+# ha-ninebot-x3 · Entitäten nach Modell
 
 Die folgende Tabelle beschreibt das vollständige GT3-D-Profil. [Die Modellübersicht](README.md#modelle-und-teststand) nennt die jeweiligen Teilmengen und den Teststand. Die Basismodelle verwenden nur ausgewählte VCU- und BMS-Register und die Verbindungsdiagnose. Beim GT3 Pro kommen die Zellgruppen 14 bis 20 mit den Schlüsseln `cell_14` bis `cell_20` aus BMS1 0xA0 hinzu. Alle sieben sind standardmäßig eingeschaltet. E3 und das allgemeine Profil stellen keine Zellspannungen bereit. Die Zusatzakkuprüfung ist auf das GT3-D-Profil beschränkt.
 

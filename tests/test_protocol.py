@@ -8,13 +8,13 @@ from unittest.mock import AsyncMock
 import pytest
 from test_integration import SERIAL, Session
 
-from custom_components.ninebot_x3 import protocol
-from custom_components.ninebot_x3.binary_sensor import FLAGS
-from custom_components.ninebot_x3.profiles import MODELS, NAME, PREFIXES, entry_model, identify
-from custom_components.ninebot_x3.registers import derived, unpack
-from custom_components.ninebot_x3.sensor import MAIN, SECONDARY, descriptions_for
+from custom_components.ha_ninebot_x3 import protocol
+from custom_components.ha_ninebot_x3.binary_sensor import FLAGS
+from custom_components.ha_ninebot_x3.profiles import MODELS, NAME, PREFIXES, entry_model, identify
+from custom_components.ha_ninebot_x3.registers import derived, unpack
+from custom_components.ha_ninebot_x3.sensor import MAIN, SECONDARY, descriptions_for
 
-ROOT = Path(__file__).parents[1] / "custom_components" / "ninebot_x3"
+ROOT = Path(__file__).parents[1] / "custom_components" / "ha_ninebot_x3"
 
 
 def test_device_validation():
@@ -109,18 +109,18 @@ def test_translations_and_metadata():
     assert len(set(keys)) == len(keys)
     for name in ("strings.json", "translations/en.json", "translations/de.json"):
         translation = json.loads((ROOT / name).read_text())
-        assert translation["title"] == "ninebot-x3-ha"
+        assert translation["title"] == "ha-ninebot-x3"
         content = translation["entity"]
         assert set(content["sensor"]) == set(keys)
         assert set(content["binary_sensor"]) == set(FLAGS)
         assert set(content["button"]) == {"refresh"}
     assert (ROOT / "strings.json").read_bytes() == (ROOT / "translations/en.json").read_bytes()
     manifest = json.loads((ROOT / "manifest.json").read_text())
-    assert manifest["domain"] == ROOT.name == "ninebot_x3"
+    assert manifest["domain"] == ROOT.name == "ha_ninebot_x3"
     assert (ROOT / "brand" / "icon.png").is_file()
     hacs = json.loads((ROOT.parents[1] / "hacs.json").read_text())
-    assert manifest["name"] == hacs["name"] == "ninebot-x3-ha"
-    assert manifest["version"] == "2.3.0"
+    assert manifest["name"] == hacs["name"] == "ha-ninebot-x3"
+    assert manifest["version"] == "3.0.0"
     assert {item["local_name"] for item in manifest["bluetooth"] if "local_name" in item} == {
         p + "*" for p in PREFIXES
     }
@@ -192,7 +192,7 @@ async def test_e3_only_reads_bms():
 def test_unrecognized_serial_needs_manual_selection_and_ble_hints():
     from types import SimpleNamespace
 
-    from custom_components.ninebot_x3.discovery import inspect_advertisements
+    from custom_components.ha_ninebot_x3.discovery import inspect_advertisements
 
     info = SimpleNamespace(
         name="1XYZG1234A1234", device=SimpleNamespace(name=None), connectable=True
@@ -207,7 +207,7 @@ def test_unrecognized_serial_needs_manual_selection_and_ble_hints():
 def test_shortened_name_is_only_a_hint(name):
     from types import SimpleNamespace
 
-    from custom_components.ninebot_x3.discovery import inspect_advertisements
+    from custom_components.ha_ninebot_x3.discovery import inspect_advertisements
 
     info = SimpleNamespace(name=name, device=SimpleNamespace(name=None))
     result = inspect_advertisements(info)
@@ -217,7 +217,7 @@ def test_shortened_name_is_only_a_hint(name):
 def test_prefer_full_scan_response_to_short_name():
     from types import SimpleNamespace
 
-    from custom_components.ninebot_x3.discovery import inspect_advertisements
+    from custom_components.ha_ninebot_x3.discovery import inspect_advertisements
 
     info = SimpleNamespace(
         name="03SDH1234A00",

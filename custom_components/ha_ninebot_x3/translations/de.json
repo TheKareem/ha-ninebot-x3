@@ -1,5 +1,5 @@
 {
-  "title": "ninebot-x3-ha",
+  "title": "ha-ninebot-x3",
   "config": {
     "flow_title": "{name}",
     "step": {
@@ -38,18 +38,28 @@
           "serial": "Seriennummer (BLE-Name)"
         }
       },
-      "pair_guide": {
+      "model": {
+        "title": "Modell für Scooter · {suffix}",
+        "description": "Der BLE-Name enthält keine bekannte Modellkennung. Wähle dein Modell anhand des Typenschilds.",
+        "data": {
+          "profile": "Scooter-Modell"
+        }
+      },
+      "pair_again": {
         "title": "Kopplung für {model} · {suffix}",
         "description": "1. Prüfe die letzten vier Zeichen der Seriennummer und die BLE-Adresse **{address}**.\n2. Schalte den stehenden Scooter ein und trenne andere Bluetooth-Apps.\n3. Bestätige unten und drücke die Taste am Scooter einmal, sobald sein Display dich dazu auffordert. Du hast dafür 60 Sekunden.\n\n**Jeder Kopplungsversuch erzeugt ein neues BLE-Passwort.** Andere Apps können dadurch den Zugang verlieren. Home Assistant prüft die Verbindung und speichert das Passwort lokal.",
         "data": {
           "confirm": "Ich erlaube die neue Kopplung und akzeptiere, dass andere Apps den Zugang verlieren können."
         }
       },
-      "model": {
-        "title": "Modell für Scooter · {suffix}",
-        "description": "Der BLE-Name enthält keine bekannte Modellkennung. Wähle dein Modell anhand des Typenschilds.",
+      "pair_guide": {
+        "title": "Kopplung für {model} · {suffix}",
+        "description": "1. Prüfe die letzten vier Zeichen der Seriennummer und die BLE-Adresse **{address}**.\n2. Schalte den stehenden Scooter ein und trenne andere Bluetooth-Apps.\n3. Bestätige unten und drücke die Taste am Scooter einmal, sobald sein Display dich dazu auffordert. Du hast dafür 60 Sekunden.\n\n**Jeder Kopplungsversuch erzeugt ein neues BLE-Passwort.** Andere Apps können dadurch den Zugang verlieren. Home Assistant prüft die Verbindung und speichert das Passwort lokal.\n\nAlle Zeiten in ganzen Sekunden. Für einen festen Rhythmus beide Abfrageintervalle gleich setzen. 0 im Stand deaktiviert regelmäßige Abfragen im Stand. Kurze Intervalle erhöhen den Stromverbrauch.",
         "data": {
-          "profile": "Scooter-Modell"
+          "parked_seconds": "Abfrage im Stand",
+          "active_seconds": "Abfrage bei Fahrt oder Stromfluss",
+          "detail_seconds": "Mindestabstand für Diagnosen",
+          "confirm": "Ich erlaube die neue Kopplung und akzeptiere, dass andere Apps den Zugang verlieren können."
         }
       }
     },
@@ -66,7 +76,8 @@
       "pair_rejected": "Der Scooter hat die Kopplung oder Anmeldung abgelehnt. Trenne andere Apps und prüfe das Modell.",
       "pair_storage": "Das Passwort konnte nicht sicher lokal gespeichert werden. Prüfe den Speicherplatz und die Schreibrechte.",
       "pair_wrong_device": "Die Seriennummer stimmt nicht überein. Es wurde kein Passwort gesetzt. Prüfe die Geräteauswahl.",
-      "pair_failed": "Verbindung oder Messung fehlgeschlagen. Prüfe die Reichweite und starte eine neue Kopplung."
+      "pair_failed": "Verbindung oder Messung fehlgeschlagen. Prüfe die Reichweite und starte eine neue Kopplung.",
+      "whole_seconds": "Gib ganze Sekunden ein."
     },
     "abort": {
       "already_configured": "Dieser Scooter ist bereits eingerichtet.",
@@ -84,15 +95,18 @@
     "step": {
       "init": {
         "title": "Abfragen und Akku",
-        "description": "Im Stand bedeutet 0 nur bei Rückkehr oder manueller Abfrage. Das Schnellintervall gilt ab 0,15 A Betrag oder bei Bewegung. Die Stromrichtung erst nach einem Ladetest auswählen.",
+        "description": "Alle Zeiten in ganzen Sekunden. Für einen festen Rhythmus beide Abfrageintervalle gleich setzen. 0 im Stand deaktiviert regelmäßige Abfragen im Stand. Kurze Intervalle erhöhen den Stromverbrauch. Diagnosen werden bei der nächsten fälligen Abfrage mitgelesen. Die Stromrichtung erst nach einem Ladetest auswählen.",
         "data": {
-          "parked_minutes": "Intervall im Stand (Minuten)",
-          "active_seconds": "Intervall bei Aktivität (Sekunden)",
-          "detail_minutes": "Mindestabstand für Diagnosen (Minuten)",
+          "parked_seconds": "Abfrage im Stand",
+          "active_seconds": "Abfrage bei Fahrt oder Stromfluss",
+          "detail_seconds": "Mindestabstand für Diagnosen",
           "second_battery": "Zusatzakku prüfen",
           "charge_sign": "Vorzeichen des Ladestroms"
         }
       }
+    },
+    "error": {
+      "whole_seconds": "Gib ganze Sekunden ein."
     }
   },
   "selector": {

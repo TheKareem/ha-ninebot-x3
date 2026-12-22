@@ -12,6 +12,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from . import pairing, protocol
 from .const import DOMAIN
+from .polling import interval_errors, intervals, polling_fields, polling_options
 
 
 class PairingFlow:
@@ -25,15 +26,24 @@ class PairingFlow:
         self._model = model
         prior = entry.data.get("generation") if entry else None
         self._generation = prior if prior in ("gen2", "gen3") else model.generation
+        previous = self._previous_entry() if step == "migrate" else entry
+        self._setup_options = polling_options(previous.options if previous else {})
         self._pair_error = None
         return await self.async_step_pair_guide()
 
+    async def async_step_pair_again(self, user_input=None):
+        return await self.async_step_pair_guide(user_input)
+
     async def async_step_pair_guide(self, user_input=None):
         errors = {"base": self._pair_error} if self._pair_error else {}
+        setup = self._pair_entry is None
         if user_input is not None:
+            errors = interval_errors(user_input) if setup else {}
+            if setup and not errors:
+                self._setup_options.update(intervals(user_input))
             if not user_input.get("confirm"):
-                errors = {"confirm": "consent_required"}
-            else:
+                errors["confirm"] = "consent_required"
+            if not errors:
                 if self._pair_source == "migrate" and self._previous_entry() is None:
                     return self.async_abort(reason="migration_missing")
                 if self._pair_entry is None:
@@ -46,13 +56,18 @@ class PairingFlow:
                 )
                 return self._pair_progress()
         return self.async_show_form(
-            step_id="pair_guide",
+            step_id="pair_guide" if setup else "pair_again",
             description_placeholders={
                 "model": self._model.label,
                 "suffix": self._name[-4:],
                 "address": self._address,
             },
-            data_schema=vol.Schema({vol.Required("confirm", default=False): bool}),
+            data_schema=vol.Schema(
+                {
+                    **(polling_fields(self._setup_options) if setup else {}),
+                    vol.Required("confirm", default=False): bool,
+                }
+            ),
             errors=errors,
         )
 

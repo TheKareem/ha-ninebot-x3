@@ -13,10 +13,11 @@ from homeassistant.const import CONF_ADDRESS, CONF_PASSWORD
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .const import DEFAULTS, DOMAIN
+from .const import DOMAIN
 from .discovery import sighting
 from .migration import MIGRATE_FROM, legacy_entries
 from .pairing_flow import PairingFlow
+from .polling import interval_errors, intervals, polling_fields, polling_options
 from .profiles import MODELS, SERIAL, entry_model, identify
 
 RESCAN = "rescan"
@@ -296,27 +297,24 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
             return self.async_create_entry(
                 title=previous.title,
                 data={**data, MIGRATE_FROM: previous.entry_id},
-                options=dict(previous.options),
+                options=self._setup_options,
             )
-        return self.async_create_entry(title=f"{selected.label} · {name[-4:]}", data=data)
+        return self.async_create_entry(
+            title=f"{selected.label} · {name[-4:]}", data=data, options=self._setup_options
+        )
 
 
 class X3Options(OptionsFlowWithReload):
     async def async_step_init(self, user_input=None):
+        options = polling_options(self.config_entry.options)
+        errors = {}
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
-        options = {**DEFAULTS, **self.config_entry.options}
-        schema = {}
-        for name, lo, hi in [
-            ("parked_minutes", 0, 1440),
-            ("active_seconds", 30, 3600),
-            ("detail_minutes", 5, 1440),
-        ]:
-            schema[vol.Required(name, default=options[name])] = selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=lo, max=hi, step=1, mode=selector.NumberSelectorMode.BOX
+            errors = interval_errors(user_input)
+            if not errors:
+                return self.async_create_entry(
+                    title="", data={**options, **user_input, **intervals(user_input)}
                 )
-            )
+        schema = polling_fields(options)
         schema[vol.Required("second_battery", default=options["second_battery"])] = (
             selector.BooleanSelector()
         )
@@ -332,4 +330,4 @@ class X3Options(OptionsFlowWithReload):
             schema.pop("second_battery")
         if model.key == "e3":
             schema.pop("charge_sign")
-        return self.async_show_form(step_id="init", data_schema=vol.Schema(schema))
+        return self.async_show_form(step_id="init", data_schema=vol.Schema(schema), errors=errors)

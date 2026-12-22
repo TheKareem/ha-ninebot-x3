@@ -1,4 +1,4 @@
-"""ninebot-x3-ha local Bluetooth integration for the Segway Ninebot X3."""
+"""ha-ninebot-x3 local Bluetooth integration for the Segway Ninebot X3."""
 
 from homeassistant.const import CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant

@@ -1,4 +1,4 @@
-"""Exercise the 1.x to 2.x migration with actual Home Assistant registries."""
+"""Exercise the 1.x and 2.x migrations with actual Home Assistant registries."""
 
 import shutil
 from pathlib import Path
@@ -13,14 +13,15 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from test_integration import ADDRESS, SERIAL
 
-from custom_components.ninebot_x3 import pairing, protocol
-from custom_components.ninebot_x3.const import DOMAIN
-from custom_components.ninebot_x3.migration import LEGACY_DOMAIN, MIGRATE_FROM
+from custom_components.ha_ninebot_x3 import pairing, protocol
+from custom_components.ha_ninebot_x3.const import DOMAIN
+from custom_components.ha_ninebot_x3.migration import MIGRATE_FROM
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("discovered", [False, True])
-async def test_legacy_migration(tmp_path, monkeypatch, discovered):
+@pytest.mark.parametrize("legacy_domain", ["segway_gt3", "ninebot_x3"])
+async def test_legacy_migration(tmp_path, monkeypatch, discovered, legacy_domain):
     shutil.copytree(Path(__file__).parents[1] / "custom_components", tmp_path / "custom_components")
     hass = HomeAssistant(str(tmp_path))
     loader.async_setup(hass)
@@ -38,13 +39,18 @@ async def test_legacy_migration(tmp_path, monkeypatch, discovered):
     try:
         # Simulate the config entry remaining after the old code was uninstalled.
         old = config_entries.ConfigEntry(
-            domain=LEGACY_DOMAIN,
+            domain=legacy_domain,
             version=1,
             minor_version=1,
             title="Mein Scooter",
             unique_id=SERIAL,
             source="user",
-            options={"parked_minutes": 17},
+            options={
+                "parked_minutes": 17,
+                "active_seconds": 73,
+                "detail_minutes": 32,
+                "charge_sign": "positive",
+            },
             discovery_keys=MappingProxyType({}),
             data={"address": ADDRESS, "password": bytes(range(16)).hex()},
             subentries_data=(),
@@ -55,13 +61,13 @@ async def test_legacy_migration(tmp_path, monkeypatch, discovered):
         devices = dr.async_get(hass)
         device = devices.async_get_or_create(
             config_entry_id=old.entry_id,
-            identifiers={(LEGACY_DOMAIN, SERIAL)},
+            identifiers={(legacy_domain, SERIAL)},
             connections={(dr.CONNECTION_BLUETOOTH, ADDRESS)},
         )
         registry = er.async_get(hass)
         battery = registry.async_get_or_create(
             "sensor",
-            LEGACY_DOMAIN,
+            legacy_domain,
             SERIAL + "_bms1_rbmssoc",
             config_entry=old,
             device_id=device.id,
@@ -69,7 +75,7 @@ async def test_legacy_migration(tmp_path, monkeypatch, discovered):
         )
         unused = registry.async_get_or_create(
             "sensor",
-            LEGACY_DOMAIN,
+            legacy_domain,
             SERIAL + "_cell_03",
             config_entry=old,
             device_id=device.id,
@@ -87,7 +93,7 @@ async def test_legacy_migration(tmp_path, monkeypatch, discovered):
         cancelled = await open_transfer()
         cfg.flow.async_abort(cancelled)
         assert cfg.async_get_entry(old.entry_id) is old
-        assert registry.async_get(battery.entity_id).platform == LEGACY_DOMAIN
+        assert registry.async_get(battery.entity_id).platform == legacy_domain
         if discovered:
             info = SimpleNamespace(
                 name=SERIAL, address=ADDRESS, device=SimpleNamespace(name=SERIAL), connectable=True
@@ -99,7 +105,12 @@ async def test_legacy_migration(tmp_path, monkeypatch, discovered):
             transfer = await open_transfer()
         guide = await cfg.flow.async_configure(transfer, {})
         assert guide["step_id"] == "pair_guide"
-        assert guide["data_schema"]({}) == {"confirm": False}
+        assert guide["data_schema"]({}) == {
+            "confirm": False,
+            "parked_seconds": 1020,
+            "active_seconds": 73,
+            "detail_seconds": 1920,
+        }
         monkeypatch.setattr(
             bluetooth,
             "async_ble_device_from_address",
@@ -116,8 +127,13 @@ async def test_legacy_migration(tmp_path, monkeypatch, discovered):
         await hass.async_block_till_done()
         entry = result["result"]
         assert entry.state == config_entries.ConfigEntryState.LOADED
-        assert entry.domain == "ninebot_x3"
-        assert entry.options == old.options and entry.data["password"] == new_password.hex()
+        assert entry.domain == "ha_ninebot_x3"
+        assert entry.options["parked_seconds"] == 1020
+        assert entry.options["active_seconds"] == 73
+        assert entry.options["detail_seconds"] == 1920
+        assert entry.options["charge_sign"] == "positive"
+        assert "parked_minutes" not in entry.options
+        assert entry.data["password"] == new_password.hex()
         assert entry.data["password"] != old.data["password"]
         assert entry.data["generation"] == "gen2"
         assert entry.title == old.title and entry.unique_id == SERIAL
@@ -129,7 +145,10 @@ async def test_legacy_migration(tmp_path, monkeypatch, discovered):
             assert after.platform == DOMAIN and after.device_id == device.id
             assert after.config_entry_id == entry.entry_id and after.id == prior.id
             assert after.disabled_by == prior.disabled_by
-        assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 121
+        entities = er.async_entries_for_config_entry(registry, entry.entry_id)
+        keys = {entity.unique_id.removeprefix(SERIAL + "_") for entity in entities}
+        assert {"charging", "charge_power"} <= keys
+        assert len(entities) == len(keys) == 123
         scan.assert_not_awaited()
         assert await cfg.async_reload(entry.entry_id)
         assert registry.async_get(battery.entity_id).device_id == device.id

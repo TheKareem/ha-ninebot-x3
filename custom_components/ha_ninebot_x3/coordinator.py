@@ -18,7 +18,8 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from . import protocol
-from .const import DEFAULTS, DOMAIN
+from .const import DOMAIN
+from .polling import polling_options
 from .profiles import entry_model
 
 _LOGGER = logging.getLogger(__name__)
@@ -34,7 +35,7 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
             update_interval=timedelta(seconds=30),
             always_update=False,
         )
-        self.options = {**DEFAULTS, **entry.options}
+        self.options = polling_options(entry.options)
         self.model = entry_model(entry)
         self.generation = entry.data.get("generation", self.model.generation)
         self.address = entry.data[CONF_ADDRESS]
@@ -120,6 +121,11 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
             "failures": self._errors,
         }
 
+    def _schedule_poll(self, seconds):
+        """Set HA's next wakeup relative to the end of the BLE transaction."""
+        self._due = monotonic() + seconds if seconds else float("inf")
+        self.update_interval = timedelta(seconds=seconds or 30)
+
     async def _cycle(self):
         now = monotonic()
         forced, self._force = self._force, False
@@ -134,9 +140,14 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
         if device is None:
             self._absent = True
             self._state = "offline"
+            self.update_interval = timedelta(seconds=30)
             return self._status(None)
         arrived, self._absent = self._absent, False
         if not forced and not arrived and now < self._due:
+            # HA aligns coordinator ticks to a second boundary. A slightly early
+            # tick or an unrelated refresh must not restart the entire interval.
+            if self._due != float("inf"):
+                self.update_interval = timedelta(seconds=max(1, self._due - now))
             if self._state != "ok":
                 return self._status(info)
             # Do not keep presenting stale live telemetry with parked polling disabled.
@@ -177,7 +188,7 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
             OSError,
         ) as exc:
             self._errors += 1
-            self._due = monotonic() + min(300, 30 * 2 ** min(4, self._errors - 1))
+            self._schedule_poll(min(300, 30 * 2 ** min(4, self._errors - 1)))
             self._state = "busy" if isinstance(exc, sc.VehicleBusy) else "failed"
             if self._errors == 1:
                 _LOGGER.debug("Ninebot X3 poll failed (%s)", type(exc).__name__)
@@ -191,7 +202,7 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
         self._fast = snapshot.fast
         if snapshot.detail is not None:
             self._detail = snapshot.detail
-            self._detail_due = monotonic() + self.options["detail_minutes"] * 60
+            self._detail_due = monotonic() + self.options["detail_seconds"]
         if snapshot.secondary:
             self.has_second = True
         moving = self._fast.get("vcu_rspeed", 0) > 0
@@ -199,9 +210,9 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
         interval = (
             self.options["active_seconds"]
             if moving or current > 0.15
-            else self.options["parked_minutes"] * 60
+            else self.options["parked_seconds"]
         )
-        self._due = monotonic() + interval if interval else float("inf")
+        self._schedule_poll(interval)
         return self._fast | self._detail | self._status(info)
 
 

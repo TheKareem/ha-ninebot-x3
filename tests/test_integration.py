@@ -17,9 +17,9 @@ from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.ninebot_x3 import pairing, protocol
-from custom_components.ninebot_x3.const import DOMAIN
-from custom_components.ninebot_x3.diagnostics import async_get_config_entry_diagnostics
+from custom_components.ha_ninebot_x3 import coordinator, pairing, protocol
+from custom_components.ha_ninebot_x3.const import DOMAIN
+from custom_components.ha_ninebot_x3.diagnostics import async_get_config_entry_diagnostics
 
 SERIAL = "03SDH1234A0001"
 ADDRESS = "C0:FF:EE:00:00:01"
@@ -105,7 +105,7 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         assert selected["step_id"] == "pair_guide"
         cfg.flow.async_abort(manual["flow_id"])
         # Actual GT3 D advertisement shape with the local name missing on one path.
-        from custom_components.ninebot_x3.profiles import NORDIC_UART
+        from custom_components.ha_ninebot_x3.profiles import NORDIC_UART
 
         unnamed = SimpleNamespace(
             name=ADDRESS,
@@ -177,7 +177,7 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         assert set(model_step["data_schema"]({"profile": "x3"})) == {"profile"}
         guide = await cfg.flow.async_configure(typed["flow_id"], {"profile": "x3"})
         assert guide["step_id"] == "pair_guide"
-        assert guide["data_schema"]({}) == {"confirm": False}
+        assert guide["data_schema"]({})["parked_seconds"] == 600
         cfg.flow.async_abort(typed["flow_id"])
         sightings.side_effect = None
         sightings.return_value = [info]
@@ -190,9 +190,13 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         monkeypatch.setattr(pairing, "provision", provision)
 
         async def finish_pair(form):
-            assert form["step_id"] == "pair_guide"
-            assert form["data_schema"]({}) == {"confirm": False}
-            wait = await cfg.flow.async_configure(form["flow_id"], {"confirm": True})
+            assert form["step_id"] in {"pair_guide", "pair_again"}
+            values = form["data_schema"]({})
+            assert not values["confirm"]
+            if "parked_seconds" in values:
+                assert values["parked_seconds"] == 600
+                values.update(parked_seconds=45, active_seconds=15, detail_seconds=600)
+            wait = await cfg.flow.async_configure(form["flow_id"], {**values, "confirm": True})
             assert wait["progress_action"] == "press_button"
             await hass.async_block_till_done()
             return await cfg.flow.async_configure(form["flow_id"])
@@ -207,6 +211,9 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
             if coord.data.get("status") == "ok":
                 break
             await asyncio.sleep(0.01)
+        assert coord.options["parked_seconds"] == 45
+        assert coord.options["active_seconds"] == 15
+        assert coord.update_interval.total_seconds() in (15, 45)
         assert coord.data["status"] == "ok"
         resolve.assert_called_with(hass, ADDRESS, connectable=True)
         assert entry.unique_id == SERIAL
@@ -227,6 +234,31 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         assert session.calls.count("BMS1:0xA0") == 1
         await coord.async_refresh()
         assert session.calls.count("BMS1:0xA0") == 1
+        # Check early wakeups, mode changes and disabled parked polling without waiting.
+        with monkeypatch.context() as timer:
+            clock = Mock(return_value=coord._due - 4.5)
+            timer.setattr(coordinator, "monotonic", clock)
+            read = AsyncMock()
+            timer.setattr(protocol, "read_vehicle", read)
+            await coord.async_refresh()
+            assert coord.update_interval.total_seconds() == 4.5
+            read.assert_not_awaited()
+            for speed, current, expected in [(0, 0, 45), (1, 0, 15), (0, -0.2, 15)]:
+                clock.return_value = coord._due
+                read.return_value = protocol.Snapshot(
+                    {"vcu_rspeed": speed, "bms1_rbmscur": current}, None, None
+                )
+                await coord.async_refresh()
+                assert coord.update_interval.total_seconds() == expected
+                assert coord._due == clock.return_value + expected
+            timer.setitem(coord.options, "parked_seconds", 0)
+            clock.return_value = coord._due
+            read.return_value = protocol.Snapshot({"vcu_rspeed": 0}, None, None)
+            await coord.async_refresh()
+            assert coord._due == float("inf")
+            clock.return_value += 7200
+            await coord.async_refresh()
+            assert read.await_count == 4
         latest.return_value = None
         await coord.async_refresh()
         assert hass.states.get(lookup["bms1_rbmssoc"]).state == "unavailable"
@@ -251,6 +283,9 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         assert duplicate["reason"] == "already_configured"
         options = await cfg.options.async_init(entry.entry_id)
         assert options["step_id"] == "init"
+        assert options["data_schema"]({})["active_seconds"] == 15
+        invalid = await cfg.options.async_configure(options["flow_id"], {"active_seconds": 15.5})
+        assert invalid["errors"] == {"active_seconds": "whole_seconds"}
         session.data.update(
             {
                 "VCU:0x55": "5f00",
@@ -266,14 +301,17 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
                 "charge_sign": "negative",
                 "second_battery": True,
                 "active_seconds": 90,
-                "detail_minutes": 120,
-                "parked_minutes": 0,
+                "detail_seconds": 7200,
+                "parked_seconds": 0,
             },
         )
         assert updated["type"] == "create_entry"
         await hass.async_block_till_done()
         assert entry.runtime_data is not coord
         assert entry.runtime_data.options["active_seconds"] == 90
+        assert entry.runtime_data.update_interval.total_seconds() == 90
+        assert entry.runtime_data.options["parked_seconds"] == 0
+        assert entry.runtime_data.options["detail_seconds"] == 7200
         entities = er.async_entries_for_config_entry(registry, entry.entry_id)
         extended = {e.unique_id.removeprefix(SERIAL + "_"): e.entity_id for e in entities}
         assert len(extended) == 142

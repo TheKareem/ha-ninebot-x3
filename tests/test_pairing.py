@@ -17,9 +17,9 @@ from scootscoot.crypto import CryptoStatus, NbCrypto
 from scootscoot.framing import BT_ID, CMD_AUTH, CMD_PRE_COMM, CMD_SET_PWD, SYNC1
 from test_integration import ADDRESS, RADIO, SERIAL
 
-from custom_components.ninebot_x3 import pairing, protocol
-from custom_components.ninebot_x3.const import DOMAIN
-from custom_components.ninebot_x3.profiles import GT3_D, MODELS
+from custom_components.ha_ninebot_x3 import pairing, protocol
+from custom_components.ha_ninebot_x3.const import DOMAIN
+from custom_components.ha_ninebot_x3.profiles import GT3_D, MODELS
 
 KEY = bytes(range(16))
 
@@ -143,7 +143,12 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
         initial = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=info)
         fid = initial["flow_id"]
         assert initial["step_id"] == "pair_guide"
-        assert initial["data_schema"]({}) == {"confirm": False}
+        assert initial["data_schema"]({}) == {
+            "confirm": False,
+            "parked_seconds": 600,
+            "active_seconds": 120,
+            "detail_seconds": 3600,
+        }
         assert "generation" not in initial["description_placeholders"]
         for obsolete in (
             {"password": "abc"},
@@ -153,6 +158,9 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
         ):
             with pytest.raises(vol.Invalid):
                 initial["data_schema"]({"confirm": True, **obsolete})
+        invalid = await cfg.flow.async_configure(fid, {"confirm": True, "parked_seconds": 2.5})
+        assert invalid["errors"] == {"parked_seconds": "whole_seconds"}
+        submit.assert_not_awaited()
         refused = await cfg.flow.async_configure(fid, {})
         assert refused["errors"] == {"confirm": "consent_required"}
         submit.assert_not_awaited()
@@ -169,7 +177,12 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
         await hass.async_block_till_done()
         retry = await cfg.flow.async_configure(fid)
         assert retry["errors"] == {"base": "pair_timeout"}
-        assert retry["data_schema"]({}) == {"confirm": False}
+        assert retry["data_schema"]({}) == {
+            "confirm": False,
+            "parked_seconds": 600,
+            "active_seconds": 120,
+            "detail_seconds": 3600,
+        }
         assert not cfg.async_entries(DOMAIN)
         # Retry in the same dialog, then abandon it and start from discovery.
         await cfg.flow.async_configure(fid, {"confirm": True})
@@ -180,7 +193,12 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
         cfg.flow.async_abort(fid)
         flow = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=info)
         fid = flow["flow_id"]
-        assert flow["data_schema"]({}) == {"confirm": False}
+        assert flow["data_schema"]({}) == {
+            "confirm": False,
+            "parked_seconds": 600,
+            "active_seconds": 120,
+            "detail_seconds": 3600,
+        }
         assert saved[1].hex() not in str(flow)
         running = await cfg.flow.async_configure(fid, {"confirm": True})
         assert running["progress_action"] == "press_button"
@@ -198,7 +216,7 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
         reauth = await cfg.flow.async_init(
             DOMAIN, context={"source": "reauth", "entry_id": entry.entry_id}, data=dict(entry.data)
         )
-        assert reauth["step_id"] == "pair_guide"
+        assert reauth["step_id"] == "pair_again"
         assert reauth["data_schema"]({}) == {"confirm": False}
         await cfg.flow.async_configure(reauth["flow_id"], {"confirm": True})
         await hass.async_block_till_done()
@@ -231,7 +249,7 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
             DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id}
         )
         fid = change["flow_id"]
-        assert change["step_id"] == "pair_guide"
+        assert change["step_id"] == "pair_again"
         running = await cfg.flow.async_configure(fid, {"confirm": True})
         assert running["progress_action"] == "press_button"
         await hass.async_block_till_done()

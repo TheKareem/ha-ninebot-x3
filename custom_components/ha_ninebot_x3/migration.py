@@ -1,4 +1,4 @@
-"""One-time, explicitly confirmed adoption of a 1.x scooter configuration."""
+"""One-time, explicitly confirmed adoption of a 1.x or 2.x scooter configuration."""
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_ADDRESS
@@ -9,20 +9,27 @@ from homeassistant.helpers import entity_registry as er
 from .const import DOMAIN
 from .profiles import MODELS, SERIAL
 
-LEGACY_DOMAIN = "segway_gt3"
+LEGACY_DOMAINS = ("ninebot_x3", "segway_gt3")
 MIGRATE_FROM = "migrate_from"
 
 
 def legacy_entries(hass):
-    """Offer only complete local 1.x entries, never ignored discoveries."""
-    for entry in hass.config_entries.async_entries(LEGACY_DOMAIN, include_ignore=False):
+    """Prefer a 2.x entry when both legacy domains contain the same serial."""
+    seen = set()
+    for entry in (
+        item
+        for domain in LEGACY_DOMAINS
+        for item in hass.config_entries.async_entries(domain, include_ignore=False)
+    ):
         if not (
             entry.unique_id
+            and entry.unique_id not in seen
             and SERIAL.fullmatch(entry.unique_id)
             and entry.data.get(CONF_ADDRESS)
             and entry.data.get("profile", "gt3_d") in MODELS
         ):
             continue
+        seen.add(entry.unique_id)
         yield entry
 
 
@@ -34,7 +41,7 @@ async def async_adopt(hass, entry):
     old = hass.config_entries.async_get_entry(old_id)
     if old is None:
         return
-    if old.domain != LEGACY_DOMAIN or old.unique_id != entry.unique_id:
+    if old.domain not in LEGACY_DOMAINS or old.unique_id != entry.unique_id:
         raise ConfigEntryError("Legacy scooter identity changed")
     if old.state != ConfigEntryState.NOT_LOADED:
         if not old.state.recoverable or not await hass.config_entries.async_unload(old_id):
@@ -44,12 +51,12 @@ async def async_adopt(hass, entry):
     entities = list(er.async_entries_for_config_entry(registry, old_id))
     scooters = list(dr.async_entries_for_config_entry(devices, old_id))
     if any(
-        item.platform != LEGACY_DOMAIN
+        item.platform != old.domain
         or registry.async_get_entity_id(item.domain, DOMAIN, item.unique_id)
         for item in entities
     ):
         raise ConfigEntryError("Conflicting scooter entity. Both configurations were kept.")
-    if any((LEGACY_DOMAIN, entry.unique_id) not in device.identifiers for device in scooters):
+    if any((old.domain, entry.unique_id) not in device.identifiers for device in scooters):
         raise ConfigEntryError("Unexpected device in the previous scooter entry")
     hass.config_entries.async_update_entry(
         entry,
@@ -64,8 +71,7 @@ async def async_adopt(hass, entry):
         )
     for device in scooters:
         identifiers = {
-            (DOMAIN if domain == LEGACY_DOMAIN else domain, uid)
-            for domain, uid in device.identifiers
+            (DOMAIN if domain == old.domain else domain, uid) for domain, uid in device.identifiers
         }
         devices.async_update_device(
             device.id, new_config_entry_id=entry.entry_id, new_identifiers=identifiers
@@ -80,7 +86,7 @@ async def async_finish_adoption(hass, entry):
     old = hass.config_entries.async_get_entry(old_id)
     if old is not None:
         if (
-            old.domain != LEGACY_DOMAIN
+            old.domain not in LEGACY_DOMAINS
             or old.unique_id != entry.unique_id
             or old.state != ConfigEntryState.NOT_LOADED
             or er.async_entries_for_config_entry(er.async_get(hass), old_id)

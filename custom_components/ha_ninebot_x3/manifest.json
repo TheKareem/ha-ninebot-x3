@@ -1,6 +1,6 @@
 {
-  "domain": "ninebot_x3",
-  "name": "ninebot-x3-ha",
+  "domain": "ha_ninebot_x3",
+  "name": "ha-ninebot-x3",
   "bluetooth": [
     {
       "local_name": "03SD*",
@@ -73,15 +73,15 @@
   "dependencies": [
     "bluetooth_adapters"
   ],
-  "documentation": "https://github.com/TheKareem/ninebot-x3-ha",
+  "documentation": "https://github.com/TheKareem/ha-ninebot-x3",
   "integration_type": "device",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/TheKareem/ninebot-x3-ha/issues",
+  "issue_tracker": "https://github.com/TheKareem/ha-ninebot-x3/issues",
   "loggers": [
     "scootscoot"
   ],
   "requirements": [
     "scootscoot==0.1.2"
   ],
-  "version": "2.3.0"
+  "version": "3.0.0"
 }

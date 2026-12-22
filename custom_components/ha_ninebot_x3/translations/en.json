@@ -1,5 +1,5 @@
 {
-  "title": "ninebot-x3-ha",
+  "title": "ha-ninebot-x3",
   "config": {
     "flow_title": "{name}",
     "step": {
@@ -38,18 +38,28 @@
           "serial": "Serial number (BLE name)"
         }
       },
-      "pair_guide": {
+      "model": {
+        "title": "Model for scooter · {suffix}",
+        "description": "The Bluetooth name does not identify a known model. Choose the model on the scooter label.",
+        "data": {
+          "profile": "Scooter model"
+        }
+      },
+      "pair_again": {
         "title": "Pair {model} · {suffix}",
         "description": "1. Check the last four serial characters and BLE address **{address}**.\n2. Switch on the parked scooter and disconnect other Bluetooth apps.\n3. Confirm below, then press the scooter button once when prompted on its display. You have 60 seconds to respond.\n\n**Each pairing attempt creates a new BLE password.** Other apps may lose access. Home Assistant verifies the connection and stores the password locally.",
         "data": {
           "confirm": "I authorize new pairing and accept that other apps may lose access."
         }
       },
-      "model": {
-        "title": "Model for scooter · {suffix}",
-        "description": "The Bluetooth name does not identify a known model. Choose the model on the scooter label.",
+      "pair_guide": {
+        "title": "Pair {model} · {suffix}",
+        "description": "1. Check the last four serial characters and BLE address **{address}**.\n2. Switch on the parked scooter and disconnect other Bluetooth apps.\n3. Confirm below, then press the scooter button once when prompted on its display. You have 60 seconds to respond.\n\n**Each pairing attempt creates a new BLE password.** Other apps may lose access. Home Assistant verifies the connection and stores the password locally.\n\nUse whole seconds. Set both polling intervals to the same value for a fixed rate. A parked interval of 0 disables periodic reads while parked. Short intervals increase battery use.",
         "data": {
-          "profile": "Scooter model"
+          "parked_seconds": "Poll while parked",
+          "active_seconds": "Poll while moving or drawing current",
+          "detail_seconds": "Minimum interval for diagnostics",
+          "confirm": "I authorize new pairing and accept that other apps may lose access."
         }
       }
     },
@@ -66,7 +76,8 @@
       "pair_rejected": "The scooter declined pairing or login. Disconnect other apps and check the model.",
       "pair_storage": "Could not save the local recovery password. Check disk space and write permissions.",
       "pair_wrong_device": "Serial number mismatch. No password was set. Check the selected device.",
-      "pair_failed": "Connection or measurement failed. Check Bluetooth range and start a new pairing attempt."
+      "pair_failed": "Connection or measurement failed. Check Bluetooth range and start a new pairing attempt.",
+      "whole_seconds": "Enter whole seconds."
     },
     "abort": {
       "already_configured": "Scooter already configured.",
@@ -84,15 +95,18 @@
     "step": {
       "init": {
         "title": "Polling and battery",
-        "description": "Set parked polling to 0 for arrival and manual polling only. Fast polling applies above 0.15 A absolute current or while moving. Choose polarity only after a charging test.",
+        "description": "Use whole seconds. Set both polling intervals to the same value for a fixed rate. A parked interval of 0 disables periodic reads while parked. Short intervals increase battery use. Diagnostics run with the next eligible read. Choose the current direction only after testing while charging.",
         "data": {
-          "parked_minutes": "Parked interval (minutes)",
-          "active_seconds": "Active interval (seconds)",
-          "detail_minutes": "Minimum diagnostics interval (minutes)",
+          "parked_seconds": "Poll while parked",
+          "active_seconds": "Poll while moving or drawing current",
+          "detail_seconds": "Minimum interval for diagnostics",
           "second_battery": "Check secondary battery",
           "charge_sign": "Charging current sign"
         }
       }
+    },
+    "error": {
+      "whole_seconds": "Enter whole seconds."
     }
   },
   "selector": {
