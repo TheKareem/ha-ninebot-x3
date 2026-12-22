@@ -226,7 +226,7 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         for key in ("cell_01", "cell_13", "cell_min", "cell_max"):
             state = hass.states.get(lookup[key])
             shown = async_rounded_state(hass, state.entity_id, state)
-            assert shown == f"{float(state.state):.4f}"
+            assert shown == f"{float(state.state):.3f}"
         assert hass.states.get(lookup["fault"]).state == "off"
         assert hass.states.get(lookup["refresh"]).state != "unavailable"
         assert "password" not in json.dumps(
