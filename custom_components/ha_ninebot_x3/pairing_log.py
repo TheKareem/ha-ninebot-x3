@@ -45,6 +45,8 @@ class PairingTrace:
         self.timeline = []
         self.pending = 0
         self.lookups = 0
+        self.refused = "0"
+        self.refusals = 0
         self.link_loss = "none"
         self.confirmation: LiteralString = "none"
         self.login_reply: LiteralString = "none"
@@ -104,6 +106,12 @@ class PairingTrace:
             self.pending,
         )
 
+    def refuse(self, label: LiteralString, mode: LiteralString):
+        """Name the kind of key behind the latest unreadable reply, never the key itself."""
+        self.refusals += 1
+        self.refused = f"{self.refusals}:{label}/{mode}"
+        _LOGGER.debug("Pairing attempt=%d refused=%s", self.attempt, self.refused)
+
     def lookup(self):
         self.lookups += 1
         _LOGGER.debug("Pairing attempt=%d reconnect_lookup=%d", self.attempt, self.lookups)
@@ -121,7 +129,7 @@ class PairingTrace:
         _LOGGER.log(
             logging.WARNING if result and result != "cancelled" else logging.DEBUG,
             "Pairing attempt=%d result=%s stage=%s error=%s cause=%s fault=%s elapsed_ms=%d "
-            "confirmation=%s pending=%d link_loss=%s reconnect_lookups=%d "
+            "confirmation=%s pending=%d refused=%s link_loss=%s reconnect_lookups=%d "
             "stored_password=%s/%s login_reply=%s write_limit=%d tx=[%s] rx=[%s] "
             "durations_ms=[%s]",
             self.attempt,
@@ -133,6 +141,7 @@ class PairingTrace:
             round((now - self.started) * 1000),
             self.confirmation,
             self.pending,
+            self.refused,
             self.link_loss,
             self.lookups,
             self.password_flags["pairing"],

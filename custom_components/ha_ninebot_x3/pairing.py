@@ -24,6 +24,7 @@ from .pairing_log import PairingTrace
 
 CONFIRM_SECONDS = 60
 RESEND_SECONDS = 2
+SETTLE_SECONDS = 10
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,10 @@ class PairingResult:
 
 class WrongScooter(Exception):
     """The reported identity does not match the user's selection."""
+
+
+class UnreadableReply(sc.ProtocolError):
+    """A complete frame that the current session key does not verify."""
 
 
 class StorageFailure(Exception):
@@ -127,7 +132,7 @@ async def pairing_link(device, profile, *, trace: PairingTrace | None = None):
 def _reply(crypto, raw, board, command):
     plain, status = crypto.decrypt(raw)
     if status != CryptoStatus.OK:
-        raise sc.ProtocolError("validation_failed")
+        raise UnreadableReply("validation_failed")
     frame = parse_frame(plain)
     if frame is None or frame.board_id != board:
         raise sc.ProtocolError("malformed_reply")
@@ -138,11 +143,36 @@ def _reply(crypto, raw, board, command):
     return frame
 
 
-async def _confirm(channel, crypto, board, sync, key, trace):
+def _seal(raw, crypto, suite, key):
+    """Name the key that verifies a refused frame, for the log and for ending the wait.
+
+    This never turns the frame into a confirmation. Only a new login can do that.
+    """
+    name, auth = crypto.key1, crypto.auth
+    mode = "numbered" if any(raw[-2:]) else "plain"
+    for label, pair in (
+        ("new_password", (key, auth)),
+        ("replay", (name, auth)),
+        ("greeting", (name, suite.initial_key2)),
+    ):
+        candidate = NbCrypto(ecb_input=suite.ecb_input)
+        candidate.set_auth_param(auth)
+        candidate.set_key(*pair)
+        plain, status = candidate.decrypt(raw)
+        # Unnumbered frames only carry a checksum, so the header has to fit as well.
+        if status == CryptoStatus.OK and parse_frame(plain) is not None:
+            return label, mode
+    return "unknown", mode
+
+
+async def _confirm(channel, crypto, suite, board, sync, key, trace):
     """Repeat one password until the scooter reacts, then wait for the button.
 
     The official app repeats the request every two seconds. The reference CLI waits
     silently once a pending reply arrives. Every repeat carries this attempt's password.
+
+    A reply that fails validation confirms nothing, but shows that the scooter reacted.
+    Stop repeating then, leave a readable reply some time and let the new login decide.
     """
     request = build_frame(board, CMD_SET_PWD, 0, key, sync2=sync)
     trace.step("set_pwd_send")
@@ -151,13 +181,27 @@ async def _confirm(channel, crypto, board, sync, key, trace):
     try:
         async with asyncio.timeout(CONFIRM_SECONDS):
             wait = RESEND_SECONDS
+            unreadable = False
             while True:
                 try:
                     raw = await channel.recv(wait)
                 except TimeoutError:
+                    if unreadable:
+                        trace.step("button_unreadable")
+                        break
                     await channel.send(crypto.encrypt(request))
                     continue
-                reply = _reply(crypto, raw, board, CMD_SET_PWD)
+                try:
+                    reply = _reply(crypto, raw, board, CMD_SET_PWD)
+                except UnreadableReply:
+                    label, mode = _seal(raw, crypto, suite, key)
+                    trace.refuse(label, mode)
+                    if label == "new_password":
+                        # The scooter already uses this attempt's password.
+                        trace.step("button_unreadable")
+                        break
+                    unreadable, wait = True, SETTLE_SECONDS
+                    continue
                 if reply.index == 1:
                     trace.step("button_confirmed")
                     trace.confirmation = "received"
@@ -167,7 +211,7 @@ async def _confirm(channel, crypto, board, sync, key, trace):
                     trace.confirmation = "rejected"
                     raise sc.AuthenticationFailed("Pairing declined")
                 # Pending notifications never extend the original deadline.
-                wait = CONFIRM_SECONDS
+                unreadable, wait = False, CONFIRM_SECONDS
                 trace.waiting()
     except TimeoutError:
         trace.step("button_timeout")
@@ -208,7 +252,7 @@ async def negotiate(
     crypto.set_key(name.encode(), auth)
     trace.step("save_pending")
     key = await save_key()
-    if not await _confirm(channel, crypto, board, sync, key, trace):
+    if not await _confirm(channel, crypto, suite, board, sync, key, trace):
         # A missing notification tells us nothing about whether the key was stored.
         # Close this link before attempting a normal read-only session.
         return PairingResult(key, confirmed=False)

@@ -1,6 +1,7 @@
 """Adjust and observe scootscoot's BLE link. Never record frame contents."""
 
 import scootscoot as sc
+from bleak.exc import BleakError
 from scootscoot.framing import CMD_PRE_COMM, FrameAssembler, parse_frame
 from scootscoot.handshake import PRE_COMM_ATTEMPTS
 
@@ -9,29 +10,39 @@ from .pairing_log import PairingTrace
 DEFAULT_WRITE = 20
 
 
-def write_limit(client, gatt):
+def write_limit(client, gatt, received=0):
     """Bytes that fit in one write on this connection.
 
     On Linux, Bleak reports an MTU of 23 regardless of the negotiated value. Without
     this lookup, the 29-byte password frame and the 27-byte login frame are always split
-    in two, unlike the 13-byte greeting. The characteristic holds the negotiated size.
+    in two, unlike the 13-byte greeting. The characteristic holds the negotiated size,
+    but BlueZ can keep reporting 20 bytes there. The MTU applies in both directions, so
+    a write may be as long as the longest notification received on this connection.
     """
-    limit = client.mtu_size - 3
-    if limit <= DEFAULT_WRITE:
-        characteristic = client.services.get_characteristic(gatt.write)
-        if characteristic is not None:
-            limit = characteristic.max_write_without_response_size
-    return max(DEFAULT_WRITE, limit)
+    try:
+        limit = client.mtu_size - 3
+        if limit <= DEFAULT_WRITE:
+            characteristic = client.services.get_characteristic(gatt.write)
+            if characteristic is not None:
+                limit = characteristic.max_write_without_response_size
+    except BleakError as exc:
+        # Bleak drops the service list with the link. The library expects its own error.
+        raise sc.ConnectionFailed("link lost before writing") from exc
+    return max(DEFAULT_WRITE, limit, received)
 
 
 class MeteredAssembler(FrameAssembler):
     """Count notifications separately from the complete frames they produce."""
 
-    def __init__(self, trace):
+    def __init__(self, trace=None):
         super().__init__()
         self._trace = trace
+        self.longest = 0
 
     def feed(self, chunk):
+        self.longest = max(self.longest, len(chunk))
+        if self._trace is None:
+            return super().feed(chunk)
         before = len(self._buf) + len(chunk)
         frames = super().feed(chunk)
         kept = sum(map(len, frames)) + len(self._buf)
@@ -41,14 +52,14 @@ class MeteredAssembler(FrameAssembler):
 
 def tune(transport, client, gatt, trace: PairingTrace | None = None):
     """Apply the negotiated write size and optionally count traffic on this link."""
-    transport._mtu = lambda: write_limit(client, gatt) + 3
+    assembler = transport._assembler = MeteredAssembler(trace)
+    transport._mtu = lambda: write_limit(client, gatt, assembler.longest) + 3
     if trace is None:
         return
-    transport._assembler = MeteredAssembler(trace)
     send = transport.send
 
     async def metered(data):
-        limit = write_limit(client, gatt)
+        limit = write_limit(client, gatt, assembler.longest)
         await send(data)
         trace.sent(-(-len(data) // limit), limit)
 
