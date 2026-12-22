@@ -2,7 +2,7 @@
 
 [Umstieg von 1.x](#umstieg-von-1x-auf-20) · [Mit HACS installieren](#hacs) · [Manuelle Installation](#direkt-aus-dem-installationspaket) · [Alle Entitäten](ENTITAETEN.md) · [ESPHome-Beispiel](examples/esphome-bluetooth-proxy.yaml) · [Quellen](NOTICE.md)
 
-Lokale Home-Assistant-Integration für **Segway und Ninebot X3**. Sie liest Scooter der dritten Generation über Bluetooth Low Energy aus. Das Fahrzeugmodell bestimmt den Leseplan. Die Anmeldung verwendet ein vorhandenes BLE-Passwort oder den integrierten Kopplungsassistenten. Im Betrieb ist keine Segway-Cloud erforderlich. Für die Erstinstallation und Updates wird üblicherweise Internetzugang benötigt.
+Lokale Home-Assistant-Integration für **Segway und Ninebot X3**. Sie liest Scooter der dritten Generation über Bluetooth Low Energy aus. Das Fahrzeugmodell bestimmt den Leseplan. Der integrierte Kopplungsassistent erzeugt bei jedem Kopplungsversuch ein neues BLE-Passwort. Im Betrieb ist keine Segway-Cloud erforderlich. Für die Erstinstallation und Updates wird üblicherweise Internetzugang benötigt.
 
 ## Modelle und Teststand
 
@@ -26,14 +26,14 @@ Die Tabelle beschreibt den implementierten Leseplan. Bei den experimentellen Pro
 
 Ab Version 2.0 ist die interne Home-Assistant-Kennung `ninebot_x3`. Der Name in HACS bleibt **ninebot-x3-ha**. Wer noch keinen Scooter eingerichtet hat, kann direkt mit der [Installation](#installation) beginnen.
 
-**Vorhandene Scooter-Einträge vor dem Umstieg behalten.** Die neue Integration liest bei der Übernahme die gespeicherten Zugangsdaten und Optionen aus dem jeweiligen alten Eintrag.
+**Vorhandene Scooter-Einträge vor dem Umstieg behalten.** Die neue Integration übernimmt Geräte, Entitäten und Optionen. Sie koppelt den Scooter mit einem neuen Passwort.
 
 1. Sichere deine Home-Assistant-Konfiguration. Installiere das Update über HACS oder kopiere den neuen Ordner `custom_components/ninebot_x3`. Falls der alte Code-Ordner `custom_components/segway_gt3` noch vorhanden ist, verschiebe ihn aus `custom_components` in deine Sicherung. Bearbeite keine Dateien in `.storage`.
 2. Starte Home Assistant neu. Der alte Eintrag kann vorübergehend als nicht geladen erscheinen.
-3. Wähle **Einstellungen → Geräte & Dienste → Integration hinzufügen → ninebot-x3-ha**. Wähle den bisherigen Scooter und bestätige **Übernehmen**. Das funktioniert auch ohne Bluetooth-Empfang. Wiederhole die Übernahme für jeden weiteren Scooter.
-4. Prüfe deine Geräte und Automationen. Die Übernahme überträgt das BLE-Passwort, die Optionen, den Gerätenamen sowie bestehende Geräte- und Entitäts-IDs. Erst nach Einrichtung der Plattformen wird der alte Eintrag ersetzt. Die ID des Konfigurationseintrags ändert sich. Passe direkte Verweise auf diese ID oder auf die frühere Domain bei Bedarf an.
+3. Wähle **Einstellungen → Geräte & Dienste → Integration hinzufügen → ninebot-x3-ha**. Schalte den bisherigen Scooter ein, wähle ihn aus und folge dem [Kopplungsassistenten](#kopplungsassistent). Wiederhole die Übernahme für jeden weiteren Scooter.
+4. Prüfe deine Geräte und Automationen. Die Übernahme erhält die Optionen, den Gerätenamen sowie bestehende Geräte- und Entitäts-IDs. Erst nach Einrichtung der Plattformen wird der alte Eintrag ersetzt. Die ID des Konfigurationseintrags ändert sich. Passe direkte Verweise auf diese ID oder auf die frühere Domain bei Bedarf an.
 
-Wenn du statt der Übernahme eine Passwortabfrage siehst, prüfe zuerst, ob du das richtige Fahrzeug ausgewählt hast und der bisherige Eintrag noch existiert. Abbrechen vor dem Bestätigen lässt ihn unverändert.
+Fehlt die Übernahme, prüfe das Fahrzeug und den bisherigen Eintrag. Bis zur Bestätigung der Kopplung bleibt der Zugang unverändert.
 
 ## Erneut suchen
 
@@ -47,17 +47,14 @@ Schalte den Scooter ein, trenne andere Bluetooth-Apps und stelle sicher, dass ei
 
 ## Kopplungsassistent
 
-Seit Version 2.2 gibt es den Assistenten bei der Einrichtung, bei **Neu konfigurieren** und bei erneuter Anmeldung. Eine bestehende Anmeldung lässt sich mit dem Feld `password` aus einem eigenen Sitzungsexport weiterverwenden. Bei der Neukopplung handelt Home Assistant mit dem Scooter ein Passwort aus. Der Assistent liest keine Schlüssel aus anderen Apps aus.
+Ab Version 2.3 erzeugt Home Assistant bei jeder bestätigten Kopplung ein neues zufälliges 16-Byte-Passwort. Das gilt auch beim Wiederholen, bei der Übernahme von 1.x, bei **Neu konfigurieren** und bei erneuter Anmeldung. **Andere Apps können dadurch ihren Zugang verlieren.** Bereits eingerichtete Scooter bleiben nach dem Update mit ihrem bisherigen Passwort verbunden, bis du eine neue Kopplung startest.
 
-**Eine neue Kopplung kann anderen Apps den Zugang entziehen.** Sichere einen vorhandenen Sitzungsexport vor dem Wechsel. Manche Geräte lehnen eine erneute Kopplung ab. Verwende dann das bisherige Passwort.
+1. Wähle deinen Scooter aus. Bei einem unbekannten BLE-Namen wählst du zusätzlich das Modell vom Typenschild. Home Assistant wählt das BLE-Protokoll automatisch anhand des Modellprofils aus. Bei bestehenden Einträgen bleibt die bereits bestätigte Protokollversion erhalten.
+2. Prüfe die BLE-Adresse und die letzten vier Zeichen der Seriennummer. Bleibe neben dem eingeschalteten, stehenden Scooter und trenne andere Bluetooth-Apps.
+3. Bestätige die neue Kopplung in Home Assistant. Sobald das Display dich dazu auffordert, drücke die Taste am Scooter einmal innerhalb von 60 Sekunden.
+4. Lass das Fenster offen. Die Statusabfragen während der Tastenbestätigung gehören zum selben Versuch. Home Assistant verbindet sich anschließend erneut und prüft die Seriennummer und eine Messung, bevor es den Eintrag erstellt oder aktualisiert.
 
-1. Wähle deinen Scooter aus und kontrolliere das Modell und die letzten vier Zeichen der Seriennummer. Bleibe neben dem eingeschalteten, stehenden Scooter und trenne andere Bluetooth-Apps.
-2. Wähle das BLE-Protokoll. Beim getesteten GT3 D war es **Gen2**. Lasse das Passwortfeld leer und gehe weiter.
-3. Überprüfe die BLE-Adresse. Wähle **Neues BLE-Passwort mit dem Scooter vereinbaren** und bestätige den Hinweis zum möglichen Zugangsverlust.
-4. Sobald der Scooter dazu auffordert, bestätige **einmal** mit der Taste am Fahrzeug. Das Bestätigungsfenster dauert maximal 60 Sekunden. Home Assistant fragt währenddessen im Abstand von etwa zwei Sekunden mit demselben Passwort nach.
-5. Lass das Fenster offen. Home Assistant meldet sich an, trennt die Verbindung und prüft nach erneuter Verbindung die Seriennummer und eine Messung. Erst danach wird der Eintrag erstellt oder aktualisiert.
-
-**Bei einem Abbruch** öffnest du den Assistenten erneut und wählst zunächst **Gespeicherten Versuch prüfen, ohne neu zu koppeln**. Diese Aktion setzt kein Passwort. Vor der ersten Passwortanfrage legt Home Assistant eine private lokale Wiederherstellungskopie in `.storage` an. Ein unterbrochener Versuch bleibt dort für die Wiederaufnahme erhalten. Nach erfolgreicher Einrichtung entfernt die Integration die passende Kopie. Schütze den Konfigurationsordner und seine Sicherungen. Veröffentliche keine BLE-Mitschnitte oder Rohdatenprotokolle.
+Ein abgebrochener Versuch kann den vorherigen Zugang bereits geändert haben. Bestätige für einen erneuten Versuch die Kopplung nochmals. Die Integration überschreibt die private temporäre Datei in `.storage` mit einem frischen Passwort, sobald sie die Seriennummer geprüft hat. Nach erfolgreicher Einrichtung entfernt sie die passende Zwischenkopie. Reguläre Messungen und automatische Wiederverbindungen verwenden das verifizierte Passwort.
 
 Der Ablauf orientiert sich an der [AuthV2-Referenz und CLI](NOTICE.md). Am GT3 D wurden der Ablauf mit der CLI und die Identitätsprüfung mit der HA-Komponente über macOS erprobt. Die vollständige Kopplung in Home Assistant wurde mit simuliertem Funkgerät getestet. Weitere Profile und die Kopplung über einen physischen ESPHome-Proxy sind experimentell.
 
@@ -70,10 +67,10 @@ Vorausgesetzt werden Home Assistant Core ab **2026.12.0**, die Bluetooth-Integra
 1. Lade den Quellcode über **Code → Download ZIP** herunter. Entpacke den Ordner `custom_components/ninebot_x3` in den Ordner `custom_components` deines Home-Assistant-Konfigurationsverzeichnisses. Prüfe den Pfad `/config/custom_components/ninebot_x3/manifest.json`.
 2. Starte Home Assistant vollständig neu.
 3. Schalte den Scooter ein und trenne andere aktive Bluetooth-Verbindungen zum Scooter. Öffne **Einstellungen → Geräte & Dienste**. Richte das entdeckte Gerät ein. Alternativ wähle **Integration hinzufügen → ninebot-x3-ha** und das Fahrzeug anhand der letzten vier Zeichen aus.
-4. **Ohne Passwort** lässt du das Feld leer und folgst dem [Kopplungsassistenten](#kopplungsassistent). **Mit Passwort** wähle die BLE-Generation entsprechend dem Feld `gen` deines Sitzungsexports. Die Vorgabe ist ein Modellvorschlag. Übernimm aus dem eigenen Sitzungsexport nur den Wert des Felds `password` ohne Anführungszeichen. Das Eingabefeld akzeptiert 32 Hexzeichen oder Base64 für 16 Byte. Home Assistant ermittelt die Adresse selbst. Die macOS-Geräte-UUID und die komplette JSON-Datei werden nicht benötigt.
+4. Folge dem [Kopplungsassistenten](#kopplungsassistent) und bestätige die Aufforderung am Scooter.
 5. Prüfe nach der ersten Abfrage **Akkustand**, **Akkuspannung**, **Zellspannungsdifferenz** und den Zeitstempel der letzten erfolgreichen Abfrage. Unter **Konfigurieren** kannst du Intervalle und optionale Messungen anpassen.
 
-Das Passwort wird wie andere Zugangsdaten im lokalen Konfigurationseintrag gespeichert. Beschränke den Zugriff auf `.storage` und schütze die Backups. Teile weder den Sitzungsexport noch Konfigurationseinträge in einem Issue. Die integrierte Diagnose enthält nur Statusdaten, Optionen und Feldnamen. Über **Neu konfigurieren** lässt sich ein geändertes Passwort erneut prüfen.
+Das Passwort wird wie andere Zugangsdaten im lokalen Konfigurationseintrag gespeichert. Beschränke den Zugriff auf `.storage` und schütze die Backups. Teile weder den Sitzungsexport noch Konfigurationseinträge in einem Issue. Die integrierte Diagnose enthält nur Statusdaten, Optionen und Feldnamen. **Neu konfigurieren** startet die Einrichtung einer neuen Kopplung.
 
 ### HACS
 
@@ -117,7 +114,7 @@ Die folgenden Beobachtungen beziehen sich auf das erprobte GT3-D-Profil. Der Fun
 - Alle 30 Sekunden prüft Home Assistant seinen Bluetooth-Cache. Der Scooter wird bei Erreichbarkeit standardmäßig alle 10 Minuten im Stand und alle 120 Sekunden bei Bewegung oder mehr als 0,15 A Strombetrag kontaktiert. Das Intervall beginnt nach Abschluss einer Sitzung und kann sich um einen Prüftakt verlängern.
 - Eine vollständige Diagnose erfolgt beim Start, auf Knopfdruck und regulär frühestens nach 60 Minuten bei der nächsten fälligen Messung. Zwischenzeitlich bleiben die zuletzt gelesenen Diagnosen erhalten. Das Aktivieren zusätzlicher Rohwert-Entitäten ändert den Leseplan nicht.
 - Bei **0 Minuten im Stand** erfolgt die nächste reguläre Abfrage beim Wiedererscheinen oder manuell. Nach 15 Minuten werden ruhende Livewerte als veraltet behandelt. Bei dauerhaft erreichbarem Scooter wird ein Ladebeginn in diesem Modus erst nach einer neuen Abfrage erkannt.
-- Jede Sitzung endet nach dem Lesen. Unvollständige Messungen werden feldweise verworfen. Bei einem Verbindungsfehler werden die aktuellen Messwerte unverfügbar. Die Wartezeit steigt stufenweise von 30 Sekunden bis auf fünf Minuten. Bei eindeutig abgelehnter Anmeldung fordert Home Assistant neue Zugangsdaten an.
+- Jede Sitzung endet nach dem Lesen. Unvollständige Messungen werden feldweise verworfen. Bei einem Verbindungsfehler werden die aktuellen Messwerte unverfügbar. Die Wartezeit steigt stufenweise von 30 Sekunden bis auf fünf Minuten. Bei eindeutig abgelehnter Anmeldung fordert Home Assistant zur erneuten Kopplung auf.
 - **In Bluetooth-Reichweite** zeigt den Zustand des HA-Bluetooth-Caches. Dieser kann dem tatsächlichen Empfang nachlaufen. Prüfe für Automationen zusätzlich **Aktuelle Messung verfügbar** und den Zeitpunkt der letzten erfolgreichen Messung.
 
 ## Tests und Grenzen

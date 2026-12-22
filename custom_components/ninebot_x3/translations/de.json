@@ -10,31 +10,6 @@
           "address": "Fahrzeug"
         }
       },
-      "credentials": {
-        "title": "{model} · {suffix} verbinden",
-        "description": "Hast du bereits einen Sitzungsexport? Gib nur den Wert aus dem Feld `password` ein (32 Hexzeichen oder Base64). Wähle das BLE-Protokoll aus `gen`. Beim GT3 D ist das üblicherweise Gen2.\\n\\n**Ohne Passwort** lässt du das Feld leer und öffnest mit „Weiter“ den Kopplungsassistenten. Erst nach deiner ausdrücklichen Zustimmung kann der Scooter ein neues Passwort erhalten.",
-        "data": {
-          "password": "BLE-Passwort · leer lassen für den Assistenten",
-          "generation": "BLE-Protokoll",
-          "profile": "Scooter-Modell"
-        }
-      },
-      "reauth_confirm": {
-        "title": "{model} · {suffix} erneut anmelden",
-        "description": "Hast du bereits einen Sitzungsexport? Gib nur den Wert aus dem Feld `password` ein (32 Hexzeichen oder Base64). Wähle das BLE-Protokoll aus `gen`. Beim GT3 D ist das üblicherweise Gen2.\\n\\n**Ohne Passwort** lässt du das Feld leer und öffnest mit „Weiter“ den Kopplungsassistenten. Erst nach deiner ausdrücklichen Zustimmung kann der Scooter ein neues Passwort erhalten.",
-        "data": {
-          "password": "BLE-Passwort · leer lassen für den Assistenten",
-          "generation": "BLE-Protokoll"
-        }
-      },
-      "reconfigure": {
-        "title": "Zugang für {model} · {suffix} aktualisieren",
-        "description": "Hast du bereits einen Sitzungsexport? Gib nur den Wert aus dem Feld `password` ein (32 Hexzeichen oder Base64). Wähle das BLE-Protokoll aus `gen`. Beim GT3 D ist das üblicherweise Gen2.\\n\\n**Ohne Passwort** lässt du das Feld leer und öffnest mit „Weiter“ den Kopplungsassistenten. Erst nach deiner ausdrücklichen Zustimmung kann der Scooter ein neues Passwort erhalten.",
-        "data": {
-          "password": "BLE-Passwort · leer lassen für den Assistenten",
-          "generation": "BLE-Protokoll"
-        }
-      },
       "empty": {
         "title": "Kein neuer Scooter gefunden",
         "description": "Verbindungsfähige Adapter und Proxys {scanners} · BLE-Geräte im Speicher {devices} · mögliche Treffer ohne Verbindungsweg {passive}. Schalte den Scooter ein, trenne andere Apps und suche in der Nähe des Adapters erneut. Bereits eingerichtete Scooter sind ausgeblendet.",
@@ -53,7 +28,7 @@
       },
       "migrate": {
         "title": "Scooter · {suffix} übernehmen",
-        "description": "Der Scooter ist unter der bisherigen Kennung eingerichtet. Beim Bestätigen übernimmt ninebot_x3 das gespeicherte BLE-Passwort, die Optionen, das Gerät und die Entitäten. Nach erfolgreicher Übernahme wird der alte Eintrag ersetzt. Der Scooter darf ausgeschaltet sein. Abbrechen lässt den alten Eintrag unverändert."
+        "description": "Die Übernahme behält Gerätenamen, Optionen und Entitäts-IDs bei. Schalte den Scooter ein. Im nächsten Schritt bestätigst du die Kopplung mit einem neuen Passwort. Der alte Eintrag wird erst nach erfolgreicher Einrichtung ersetzt."
       },
       "manual": {
         "title": "Adresse und Seriennummer eingeben",
@@ -65,31 +40,33 @@
       },
       "pair_guide": {
         "title": "Kopplung für {model} · {suffix}",
-        "description": "1. Prüfe die letzten vier Zeichen der Seriennummer, die BLE-Adresse **{address}** und das Protokoll **{generation}**.\\n2. Schalte den Scooter im Stand ein, bleibe am Display und trenne andere Bluetooth-Apps.\\n3. Wähle die gewünschte Aktion. Bei einer neuen Kopplung bestätigst du unten das Risiko und danach die Aufforderung am Scooter innerhalb von 60 Sekunden.\\n\\n**Ein neues Passwort kann den Zugang anderer Apps ersetzen.** Die Wiederherstellungsoption prüft nur ein lokal gespeichertes Passwort aus einem früheren Versuch. Home Assistant speichert das Passwort lokal und prüft eine Messung nach erneuter Verbindung.",
+        "description": "1. Prüfe die letzten vier Zeichen der Seriennummer und die BLE-Adresse **{address}**.\n2. Schalte den stehenden Scooter ein und trenne andere Bluetooth-Apps.\n3. Bestätige unten und drücke die Taste am Scooter einmal, sobald sein Display dich dazu auffordert. Du hast dafür 60 Sekunden.\n\n**Jeder Kopplungsversuch erzeugt ein neues BLE-Passwort.** Andere Apps können dadurch den Zugang verlieren. Home Assistant prüft die Verbindung und speichert das Passwort lokal.",
         "data": {
-          "action": "Aktion",
           "confirm": "Ich erlaube die neue Kopplung und akzeptiere, dass andere Apps den Zugang verlieren können."
+        }
+      },
+      "model": {
+        "title": "Modell für Scooter · {suffix}",
+        "description": "Der BLE-Name enthält keine bekannte Modellkennung. Wähle dein Modell anhand des Typenschilds.",
+        "data": {
+          "profile": "Scooter-Modell"
         }
       }
     },
     "error": {
-      "bad_format": "Das Passwort muss genau 16 Byte enthalten.",
-      "invalid_auth": "Anmeldung abgelehnt. Prüfe das vorhandene BLE-Passwort.",
       "busy": "Der Scooter ist belegt. Trenne die anderen Bluetooth-Apps.",
       "unavailable": "Kein erreichbarer aktiver Adapter oder Proxy.",
-      "cannot_connect": "Keine gültige Antwort. Prüfe Passwort, Reichweite und freie Proxy-Verbindungen.",
       "bad_address": "Gib die sechs Byte der Bluetooth-Adresse getrennt durch Doppelpunkte ein.",
       "bad_serial": "Erwartet werden 12 bis 14 Buchstaben oder Ziffern.",
       "wrong_device": "Der empfangene BLE-Name passt nicht zur Seriennummer. Prüfe die Adresse.",
       "not_seen": "Home Assistant empfängt diese Adresse nicht. Prüfe die Adresse und suche näher am Adapter oder Proxy erneut.",
       "no_route": "Adresse empfangen, aber kein Verbindungsweg. Prüfe aktive GATT-Verbindungen am Proxy oder die Reichweite des USB-Adapters.",
-      "consent_required": "Bestätige die mögliche Änderung am Scooter oder wähle eine andere Aktion.",
-      "pair_timeout": "Keine Bestätigung innerhalb von 60 Sekunden. Falls du die Taste gedrückt hast, prüfe zuerst den gespeicherten Versuch.",
-      "pair_rejected": "Der Scooter hat die Kopplung oder Anmeldung abgelehnt. Prüfe das Protokoll oder verwende dein bisheriges Passwort.",
+      "consent_required": "Bestätige die neue Kopplung, um fortzufahren.",
+      "pair_timeout": "Die Bestätigung blieb aus. Starte einen neuen Versuch und achte auf das Display.",
+      "pair_rejected": "Der Scooter hat die Kopplung oder Anmeldung abgelehnt. Trenne andere Apps und prüfe das Modell.",
       "pair_storage": "Das Passwort konnte nicht sicher lokal gespeichert werden. Prüfe den Speicherplatz und die Schreibrechte.",
-      "no_pending": "Kein gespeicherter Versuch mehr vorhanden.",
       "pair_wrong_device": "Die Seriennummer stimmt nicht überein. Es wurde kein Passwort gesetzt. Prüfe die Geräteauswahl.",
-      "pair_failed": "Verbindung oder Messung fehlgeschlagen. Prüfe zuerst den gespeicherten Versuch, falls verfügbar. Halte den Scooter eingeschaltet und trenne andere Apps."
+      "pair_failed": "Verbindung oder Messung fehlgeschlagen. Prüfe die Reichweite und starte eine neue Kopplung."
     },
     "abort": {
       "already_configured": "Dieser Scooter ist bereits eingerichtet.",
@@ -97,12 +74,10 @@
       "reauth_successful": "Anmeldung erfolgreich.",
       "reconfigure_successful": "Zugang aktualisiert.",
       "migration_missing": "Der bisherige Eintrag ist nicht mehr verfügbar. Starte die Einrichtung erneut.",
-      "already_in_progress": "Die Einrichtung läuft bereits.",
-      "storage_failed": "Der lokale Kopplungsspeicher ist nicht lesbar. Prüfe deine Home-Assistant-Installation."
+      "already_in_progress": "Die Einrichtung läuft bereits."
     },
     "progress": {
-      "press_button": "**Scooter · {suffix}** — Bestätige die Kopplung einmal mit der Taste am Scooter, sobald das Display dich dazu auffordert. Du hast dafür bis zu 60 Sekunden. Lass den Scooter eingeschaltet und diesen Dialog offen, während Home Assistant die Verbindung und eine Messung prüft.",
-      "verify_password": "Home Assistant prüft das lokal gespeicherte Passwort und eine Messung am Scooter · {suffix}. Es wird kein neues Passwort gesetzt."
+      "press_button": "**Scooter · {suffix}** — Bestätige die Kopplung einmal mit der Taste am Scooter, sobald das Display dich dazu auffordert. Du hast dafür bis zu 60 Sekunden. Lass den Scooter eingeschaltet und diesen Dialog offen, während Home Assistant die Verbindung und eine Messung prüft."
     }
   },
   "options": {
@@ -132,19 +107,6 @@
       "options": {
         "rescan": "Erneut suchen",
         "manual": "Adresse und Seriennummer eingeben"
-      }
-    },
-    "generation": {
-      "options": {
-        "gen2": "Gen2",
-        "gen3": "Gen3"
-      }
-    },
-    "pair_action": {
-      "options": {
-        "pair": "Neues BLE-Passwort mit dem Scooter vereinbaren",
-        "recover": "Gespeicherten Versuch prüfen, ohne neu zu koppeln",
-        "existing": "Zurück zur Passworteingabe"
       }
     }
   },

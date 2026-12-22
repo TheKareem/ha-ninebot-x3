@@ -17,7 +17,7 @@ from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.ninebot_x3 import protocol
+from custom_components.ninebot_x3 import pairing, protocol
 from custom_components.ninebot_x3.const import DOMAIN
 from custom_components.ninebot_x3.diagnostics import async_get_config_entry_diagnostics
 
@@ -102,7 +102,7 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         manual = await cfg.flow.async_configure(manual["flow_id"], {"address": "rescan"})
         assert manual["step_id"] == "user" and scan.await_count == 5
         selected = await cfg.flow.async_configure(manual["flow_id"], {"address": ADDRESS})
-        assert selected["step_id"] == "credentials"
+        assert selected["step_id"] == "pair_guide"
         cfg.flow.async_abort(manual["flow_id"])
         # Actual GT3 D advertisement shape with the local name missing on one path.
         from custom_components.ninebot_x3.profiles import NORDIC_UART
@@ -144,7 +144,7 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         latest.return_value = unnamed
         creds = await cfg.flow.async_configure(fid, form.copy())
         assert (
-            creds["step_id"] == "credentials"
+            creds["step_id"] == "pair_guide"
             and creds["description_placeholders"]["model"] == "Segway GT3 D"
         )
         cfg.flow.async_abort(fid)
@@ -156,7 +156,7 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         ]
         joined = await cfg.flow.async_init(DOMAIN, context={"source": "user"})
         chosen = await cfg.flow.async_configure(joined["flow_id"], {"address": ADDRESS})
-        assert chosen["step_id"] == "credentials"
+        assert chosen["step_id"] == "pair_guide"
         paths.assert_called_with(hass, ADDRESS, connectable=False)
         cfg.flow.async_abort(joined["flow_id"])
         paths.return_value = []
@@ -169,17 +169,35 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         }
         typed = await cfg.flow.async_configure(empty["flow_id"], {"next_step_id": "manual"})
         assert typed["step_id"] == "manual"
+        latest.return_value = unnamed
+        model_step = await cfg.flow.async_configure(
+            typed["flow_id"], {"address": ADDRESS, "serial": "1XYZG1234A1234"}
+        )
+        assert model_step["step_id"] == "model"
+        assert set(model_step["data_schema"]({"profile": "x3"})) == {"profile"}
+        guide = await cfg.flow.async_configure(typed["flow_id"], {"profile": "x3"})
+        assert guide["step_id"] == "pair_guide"
+        assert guide["data_schema"]({}) == {"confirm": False}
         cfg.flow.async_abort(typed["flow_id"])
         sightings.side_effect = None
         sightings.return_value = [info]
         latest.return_value = info
         flow = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=info)
-        assert flow["step_id"] == "credentials"
-        invalid = await cfg.flow.async_configure(flow["flow_id"], {"password": "abc"})
-        assert invalid["errors"] == {"password": "bad_format"}
-        result = await cfg.flow.async_configure(
-            flow["flow_id"], {"password": bytes(range(16)).hex()}
+        assert flow["step_id"] == "pair_guide"
+        provision = AsyncMock(
+            side_effect=[bytes(range(16)), bytes(reversed(range(16))), bytes([17]) * 16]
         )
+        monkeypatch.setattr(pairing, "provision", provision)
+
+        async def finish_pair(form):
+            assert form["step_id"] == "pair_guide"
+            assert form["data_schema"]({}) == {"confirm": False}
+            wait = await cfg.flow.async_configure(form["flow_id"], {"confirm": True})
+            assert wait["progress_action"] == "press_button"
+            await hass.async_block_till_done()
+            return await cfg.flow.async_configure(form["flow_id"])
+
+        result = await finish_pair(flow)
         assert result["type"] == "create_entry", result["type"]
         entry = result["result"]
         await hass.async_block_till_done()
@@ -265,10 +283,8 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         again = await cfg.flow.async_init(
             DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id}
         )
-        assert again["step_id"] == "reconfigure"
-        result = await cfg.flow.async_configure(
-            again["flow_id"], {"password": bytes(reversed(range(16))).hex()}
-        )
+        assert provision.await_count == 1
+        result = await finish_pair(again)
         assert result["reason"] == "reconfigure_successful"
         await hass.async_block_till_done()
         assert entry.runtime_data.key == bytes(reversed(range(16)))
@@ -289,9 +305,8 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         session.serial = f3_serial
         resolve.return_value = f3_radio
         latest.return_value = second_info
-        result = await cfg.flow.async_configure(
-            auth["flow_id"], {"password": bytes(range(16)).hex()}
-        )
+        result = await finish_pair(auth)
+        assert [c.args[-1] for c in provision.await_args_list] == ["gen2", "gen2", "gen3"]
         assert result["type"] == "create_entry"
         second = result["result"]
         await hass.async_block_till_done()

@@ -50,9 +50,7 @@ async def pending_key(hass, name):
 
 
 async def prepare_key(hass, name):
-    """Keep the same candidate until a reconnect proves it works."""
-    if (existing := await pending_key(hass, name)) is not None:
-        return existing
+    """Create one fresh password per owner-approved attempt, including retries."""
     key = secrets.token_bytes(16)
     await pending_store(hass, name).async_save({"password": key.hex()})
     # Store.async_save can log a failed disk write without raising.

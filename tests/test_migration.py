@@ -13,6 +13,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from test_integration import ADDRESS, SERIAL
 
+from custom_components.ninebot_x3 import pairing, protocol
 from custom_components.ninebot_x3.const import DOMAIN
 from custom_components.ninebot_x3.migration import LEGACY_DOMAIN, MIGRATE_FROM
 
@@ -96,12 +97,29 @@ async def test_legacy_migration(tmp_path, monkeypatch, discovered):
             transfer = flow["flow_id"]
         else:
             transfer = await open_transfer()
-        result = await cfg.flow.async_configure(transfer, {})
+        guide = await cfg.flow.async_configure(transfer, {})
+        assert guide["step_id"] == "pair_guide"
+        assert guide["data_schema"]({}) == {"confirm": False}
+        monkeypatch.setattr(
+            bluetooth,
+            "async_ble_device_from_address",
+            Mock(return_value=SimpleNamespace(address=ADDRESS)),
+        )
+        new_password = bytes(reversed(range(16)))
+        provision = AsyncMock(return_value=new_password)
+        monkeypatch.setattr(pairing, "provision", provision)
+        monkeypatch.setattr(protocol, "validate", AsyncMock())
+        await cfg.flow.async_configure(transfer, {"confirm": True})
+        await hass.async_block_till_done()
+        result = await cfg.flow.async_configure(transfer)
+        provision.assert_awaited_once()
         await hass.async_block_till_done()
         entry = result["result"]
         assert entry.state == config_entries.ConfigEntryState.LOADED
         assert entry.domain == "ninebot_x3"
-        assert entry.options == old.options and entry.data == old.data
+        assert entry.options == old.options and entry.data["password"] == new_password.hex()
+        assert entry.data["password"] != old.data["password"]
+        assert entry.data["generation"] == "gen2"
         assert entry.title == old.title and entry.unique_id == SERIAL
         assert MIGRATE_FROM not in entry.data
         assert cfg.async_get_entry(old.entry_id) is None

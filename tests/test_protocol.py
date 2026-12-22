@@ -1,6 +1,5 @@
 """Check the X3 read plans and the reliability of derived sensors."""
 
-import base64
 import json
 import struct
 from pathlib import Path
@@ -18,13 +17,7 @@ from custom_components.ninebot_x3.sensor import MAIN, SECONDARY, descriptions_fo
 ROOT = Path(__file__).parents[1] / "custom_components" / "ninebot_x3"
 
 
-def test_key_and_device_validation():
-    test_key = bytes(range(16))
-    for value in (test_key.hex(), test_key.hex(":"), base64.b64encode(test_key).decode()):
-        assert protocol.parse_key(value) == test_key
-    for value in ("", "abcd", "{}", "bad*key", bytes(17).hex()):
-        with pytest.raises(ValueError):
-            protocol.parse_key(value)
+def test_device_validation():
     assert NAME.fullmatch(SERIAL)
     assert NAME.fullmatch("03SDG1234A1234")
     assert not NAME.fullmatch("03SDH1")
@@ -127,7 +120,7 @@ def test_translations_and_metadata():
     assert (ROOT / "brand" / "icon.png").is_file()
     hacs = json.loads((ROOT.parents[1] / "hacs.json").read_text())
     assert manifest["name"] == hacs["name"] == "ninebot-x3-ha"
-    assert manifest["version"] == "2.2.0"
+    assert manifest["version"] == "2.3.0"
     assert {item["local_name"] for item in manifest["bluetooth"] if "local_name" in item} == {
         p + "*" for p in PREFIXES
     }

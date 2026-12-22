@@ -6,7 +6,6 @@ import asyncio
 import re
 
 import probatio as vol
-import scootscoot as sc
 from bleak.exc import BleakError
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigFlow, OptionsFlowWithReload
@@ -14,7 +13,6 @@ from homeassistant.const import CONF_ADDRESS, CONF_PASSWORD
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from . import protocol
 from .const import DEFAULTS, DOMAIN
 from .discovery import sighting
 from .migration import MIGRATE_FROM, legacy_entries
@@ -25,10 +23,6 @@ RESCAN = "rescan"
 MANUAL = "manual"
 SCAN_SECONDS = 12
 MAC = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}")
-
-PASSWORD = selector.TextSelector(
-    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
-)
 
 
 def label(name):
@@ -72,10 +66,10 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
         if previous is not None:
             self._previous_id = previous.entry_id
             return await self.async_step_migrate()
-        return await self.async_step_credentials()
+        return await self.async_step_model()
 
-    async def async_step_migrate(self, user_input=None):
-        previous = next(
+    def _previous_entry(self):
+        return next(
             (
                 e
                 for e in legacy_entries(self.hass)
@@ -83,6 +77,9 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
             ),
             None,
         )
+
+    async def async_step_migrate(self, user_input=None):
+        previous = self._previous_entry()
         if previous is None:
             return self.async_abort(reason="migration_missing")
         if user_input is None:
@@ -90,14 +87,9 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
                 step_id="migrate",
                 data_schema=vol.Schema({}),
                 description_placeholders={"suffix": self._name[-4:]},
-                last_step=True,
             )
         self._abort_if_unique_id_configured()
-        return self.async_create_entry(
-            title=previous.title,
-            data={**previous.data, MIGRATE_FROM: previous.entry_id},
-            options=dict(previous.options),
-        )
+        return await self._guide("migrate", None, self._name, self._address, entry_model(previous))
 
     def _available(self):
         configured = self._async_current_ids(include_ignore=False)
@@ -247,97 +239,40 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
             ),
         )
 
-    async def async_step_credentials(self, user_input=None):
-        return await self._credentials("credentials", user_input)
+    async def async_step_model(self, user_input=None):
+        """Only unidentified scooters need a model choice."""
+        model = identify(self._name)
+        if model is None and user_input is None:
+            return self.async_show_form(
+                step_id="model",
+                data_schema=vol.Schema(
+                    {
+                        vol.Required("profile"): selector.SelectSelector(
+                            selector.SelectSelectorConfig(
+                                options=[
+                                    selector.SelectOptionDict(value=m.key, label=m.label)
+                                    for m in MODELS.values()
+                                ],
+                                mode=selector.SelectSelectorMode.DROPDOWN,
+                            )
+                        )
+                    }
+                ),
+                description_placeholders={"suffix": self._name[-4:]},
+            )
+        return await self._guide(
+            "setup", None, self._name, self._address, model or MODELS[user_input["profile"]]
+        )
 
     async def async_step_reauth(self, entry_data):
-        return await self.async_step_reauth_confirm()
-
-    async def async_step_reauth_confirm(self, user_input=None):
-        return await self._credentials("reauth_confirm", user_input, self._get_reauth_entry())
+        return await self._guide_entry("reauth", self._get_reauth_entry())
 
     async def async_step_reconfigure(self, user_input=None):
-        return await self._credentials("reconfigure", user_input, self._get_reconfigure_entry())
+        return await self._guide_entry("reconfigure", self._get_reconfigure_entry())
 
-    async def _credentials(self, step, user_input, entry=None):
-        name = entry.unique_id if entry else self._name
-        address = entry.data[CONF_ADDRESS] if entry else self._address
-        model = entry_model(entry) if entry else identify(name)
-        generation = (
-            entry.data.get("generation", model.generation)
-            if entry
-            else (model.generation if model else "gen3")
-        )
-        errors = {}
-        if user_input is not None:
-            selected = model or MODELS[user_input["profile"]]
-            generation = user_input.get("generation", generation)
-            if not user_input.get(CONF_PASSWORD, "").strip():
-                return await self._guide(step, entry, name, address, selected, generation)
-            try:
-                key = protocol.parse_key(user_input[CONF_PASSWORD])
-            except ValueError:
-                errors[CONF_PASSWORD] = "bad_format"
-            else:
-                device = bluetooth.async_ble_device_from_address(
-                    self.hass, address, connectable=True
-                )
-                if device is None:
-                    # An adapter or proxy may have returned since the last attempt.
-                    try:
-                        async with asyncio.timeout(18):
-                            await bluetooth.async_request_active_scan(
-                                self.hass, duration=SCAN_SECONDS
-                            )
-                    except BleakError, TimeoutError, OSError:
-                        pass
-                    device = bluetooth.async_ble_device_from_address(
-                        self.hass, address, connectable=True
-                    )
-                if device is None:
-                    errors["base"] = "unavailable"
-                else:
-                    try:
-                        await protocol.validate(device, name, key, selected, generation)
-                    except sc.AuthenticationFailed, sc.PairingRequired:
-                        errors["base"] = "invalid_auth"
-                    except sc.VehicleBusy:
-                        errors["base"] = "busy"
-                    except (
-                        TimeoutError,
-                        sc.ScootScootError,
-                        BleakError,
-                        protocol.NoMeasurements,
-                        OSError,
-                    ):
-                        errors["base"] = "cannot_connect"
-                    else:
-                        return self._finish_credentials(
-                            step, entry, name, address, key, selected, generation
-                        )
-        schema = {}
-        if not model:
-            schema[vol.Required("profile")] = selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=[
-                        selector.SelectOptionDict(value=m.key, label=m.label)
-                        for m in MODELS.values()
-                    ],
-                    mode=selector.SelectSelectorMode.DROPDOWN,
-                )
-            )
-        schema[vol.Required("generation", default=generation)] = selector.SelectSelector(
-            selector.SelectSelectorConfig(options=["gen2", "gen3"], translation_key="generation")
-        )
-        schema[vol.Optional(CONF_PASSWORD)] = PASSWORD
-        return self.async_show_form(
-            step_id=step,
-            data_schema=vol.Schema(schema),
-            description_placeholders={
-                "suffix": name[-4:],
-                "model": model.label if model else "Ninebot X3",
-            },
-            errors=errors,
+    async def _guide_entry(self, step, entry):
+        return await self._guide(
+            step, entry, entry.unique_id, entry.data[CONF_ADDRESS], entry_model(entry)
         )
 
     def _finish_credentials(self, step, entry, name, address, key, selected, generation):
@@ -351,11 +286,18 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
             return self.async_update_reload_and_abort(
                 entry,
                 data_updates=data,
-                reason="reauth_successful"
-                if step == "reauth_confirm"
-                else "reconfigure_successful",
+                reason="reauth_successful" if step == "reauth" else "reconfigure_successful",
             )
         self._abort_if_unique_id_configured()
+        if step == "migrate":
+            previous = self._previous_entry()
+            if previous is None:
+                return self.async_abort(reason="migration_missing")
+            return self.async_create_entry(
+                title=previous.title,
+                data={**data, MIGRATE_FROM: previous.entry_id},
+                options=dict(previous.options),
+            )
         return self.async_create_entry(title=f"{selected.label} · {name[-4:]}", data=data)
 
 

@@ -1,7 +1,7 @@
 """One-time, explicitly confirmed adoption of a 1.x scooter configuration."""
 
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import CONF_ADDRESS, CONF_PASSWORD
+from homeassistant.const import CONF_ADDRESS
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -22,11 +22,6 @@ def legacy_entries(hass):
             and entry.data.get(CONF_ADDRESS)
             and entry.data.get("profile", "gt3_d") in MODELS
         ):
-            continue
-        try:
-            if len(bytes.fromhex(entry.data.get(CONF_PASSWORD, ""))) != 16:
-                continue
-        except TypeError, ValueError:
             continue
         yield entry
 

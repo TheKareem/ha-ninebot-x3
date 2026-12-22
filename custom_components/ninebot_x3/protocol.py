@@ -1,7 +1,6 @@
 """One encrypted, read-only client per poll. HA owns discovery and proxy routing."""
 
 import asyncio
-import base64
 import re
 from dataclasses import dataclass
 
@@ -11,20 +10,6 @@ from .profiles import GT3_D, SERIAL, identify
 from .registers import SECOND, decode, derived, unpack
 
 ADDRESS = {"VCU": 0x16, "BMS1": 0x07, "BMS2": 0x06, "BLE": 0x04, "TFT": 0x23}
-
-
-def parse_key(value):
-    clean = "".join(value.split())
-    hex_string = clean.removeprefix("0x").removeprefix("0X").replace(":", "")
-    if re.fullmatch("[0-9a-fA-F]{32}", hex_string):
-        return bytes.fromhex(hex_string)
-    try:
-        raw = base64.b64decode(clean, validate=True)
-        if len(raw) == 16:
-            return raw
-    except ValueError:
-        pass
-    raise ValueError("Erwartet werden genau 16 Byte als 32 Hexzeichen oder Base64.")
 
 
 class NoMeasurements(Exception):

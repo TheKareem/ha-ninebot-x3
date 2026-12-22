@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+import probatio as vol
 import pytest
 import scootscoot as sc
 from homeassistant import bootstrap, config_entries, loader
@@ -128,8 +129,10 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
     async def start(hass, device, name, model, generation):
         key = await pairing.prepare_key(hass, name)
         saved.append(key)
-        assert key == await pairing.prepare_key(hass, name)
-        raise sc.PairingTimeout
+        assert key == await pairing.pending_key(hass, name)
+        if len(saved) < 3:
+            raise sc.PairingTimeout
+        return key
 
     real_provision = pairing.provision
     submit = AsyncMock(side_effect=start)
@@ -139,47 +142,71 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
     try:
         initial = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=info)
         fid = initial["flow_id"]
-        guide = await cfg.flow.async_configure(fid, {})
-        assert guide["step_id"] == "pair_guide"
-        refused = await cfg.flow.async_configure(fid, {"action": "pair"})
+        assert initial["step_id"] == "pair_guide"
+        assert initial["data_schema"]({}) == {"confirm": False}
+        assert "generation" not in initial["description_placeholders"]
+        for obsolete in (
+            {"password": "abc"},
+            {"generation": "gen3"},
+            {"action": "existing"},
+            {"action": "recover"},
+        ):
+            with pytest.raises(vol.Invalid):
+                initial["data_schema"]({"confirm": True, **obsolete})
+        refused = await cfg.flow.async_configure(fid, {})
         assert refused["errors"] == {"confirm": "consent_required"}
         submit.assert_not_awaited()
-        back = await cfg.flow.async_configure(fid, {"action": "existing"})
-        assert back["step_id"] == "credentials"
-        await cfg.flow.async_configure(fid, {})
         active = hass.data.setdefault(f"{DOMAIN}_pairing", set())
         active.add(SERIAL)
-        await cfg.flow.async_configure(fid, {"action": "pair", "confirm": True})
+        await cfg.flow.async_configure(fid, {"confirm": True})
         await hass.async_block_till_done()
         busy = await cfg.flow.async_configure(fid, {})
         assert busy["errors"] == {"base": "busy"}
         submit.assert_not_awaited()
         active.clear()
-        running = await cfg.flow.async_configure(fid, {"action": "pair", "confirm": True})
+        running = await cfg.flow.async_configure(fid, {"confirm": True})
         assert running["progress_action"] == "press_button"
         await hass.async_block_till_done()
         retry = await cfg.flow.async_configure(fid)
         assert retry["errors"] == {"base": "pair_timeout"}
-        assert retry["data_schema"]({})["action"] == "recover"
+        assert retry["data_schema"]({}) == {"confirm": False}
         assert not cfg.async_entries(DOMAIN)
+        # Retry in the same dialog, then abandon it and start from discovery.
+        await cfg.flow.async_configure(fid, {"confirm": True})
+        await hass.async_block_till_done()
+        retry = await cfg.flow.async_configure(fid)
+        assert retry["errors"] == {"base": "pair_timeout"}
+        assert saved[0] != saved[1]
         cfg.flow.async_abort(fid)
         flow = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=info)
         fid = flow["flow_id"]
-        guide = await cfg.flow.async_configure(fid, {})
-        assert guide["data_schema"]({})["action"] == "recover"
-        assert saved[0].hex() not in str(guide)
-        running = await cfg.flow.async_configure(fid, {"action": "recover"})
-        assert running["progress_action"] == "verify_password"
+        assert flow["data_schema"]({}) == {"confirm": False}
+        assert saved[1].hex() not in str(flow)
+        running = await cfg.flow.async_configure(fid, {"confirm": True})
+        assert running["progress_action"] == "press_button"
         await hass.async_block_till_done()
         result = await cfg.flow.async_configure(fid)
         assert result["type"] == "create_entry"
         entry = result["result"]
-        assert entry.data["password"] == saved[0].hex()
-        check.assert_awaited_once_with(RADIO, SERIAL, saved[0], GT3_D, "gen2")
-        submit.assert_awaited_once()
+        assert len(set(saved)) == 3
+        assert entry.data["password"] == saved[-1].hex()
+        check.assert_awaited_once_with(RADIO, SERIAL, saved[-1], GT3_D, "gen2")
+        assert submit.await_count == 3
         await hass.async_block_till_done()
         assert await pairing.pending_key(hass, SERIAL) is None
-        assert saved[0].hex() not in caplog.text
+        assert all(k.hex() not in caplog.text for k in saved)
+        reauth = await cfg.flow.async_init(
+            DOMAIN, context={"source": "reauth", "entry_id": entry.entry_id}, data=dict(entry.data)
+        )
+        assert reauth["step_id"] == "pair_guide"
+        assert reauth["data_schema"]({}) == {"confirm": False}
+        await cfg.flow.async_configure(reauth["flow_id"], {"confirm": True})
+        await hass.async_block_till_done()
+        reauthenticated = await cfg.flow.async_configure(reauth["flow_id"])
+        assert reauthenticated["reason"] == "reauth_successful"
+        await hass.async_block_till_done()
+        assert len(set(saved)) == 4 and entry.data["password"] == saved[3].hex()
+        assert await pairing.pending_key(hass, SERIAL) is None
         # Test successful provisioning via the real assistant and a simulated GATT link.
         channel = Channel(answers=(1,))
         disconnected = asyncio.Event()
@@ -204,8 +231,8 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
             DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id}
         )
         fid = change["flow_id"]
-        await cfg.flow.async_configure(fid, {})
-        running = await cfg.flow.async_configure(fid, {"action": "pair", "confirm": True})
+        assert change["step_id"] == "pair_guide"
+        running = await cfg.flow.async_configure(fid, {"confirm": True})
         assert running["progress_action"] == "press_button"
         await hass.async_block_till_done()
         success = await cfg.flow.async_configure(fid)

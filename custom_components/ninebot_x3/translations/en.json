@@ -10,31 +10,6 @@
           "address": "Vehicle"
         }
       },
-      "credentials": {
-        "title": "Connect {model} · {suffix}",
-        "description": "Already have a session export? Enter just the `password` value (32 hex characters or Base64) and choose the BLE protocol from `gen`. The GT3 D usually uses Gen2.\\n\\n**No password?** Leave the field empty and continue to the pairing guide. The scooter can receive a new password only after you explicitly agree.",
-        "data": {
-          "password": "BLE password · leave blank for guided pairing",
-          "generation": "BLE protocol",
-          "profile": "Scooter model"
-        }
-      },
-      "reauth_confirm": {
-        "title": "Reauthenticate {model} · {suffix}",
-        "description": "Already have a session export? Enter just the `password` value (32 hex characters or Base64) and choose the BLE protocol from `gen`. The GT3 D usually uses Gen2.\\n\\n**No password?** Leave the field empty and continue to the pairing guide. The scooter can receive a new password only after you explicitly agree.",
-        "data": {
-          "password": "BLE password · leave blank for guided pairing",
-          "generation": "BLE protocol"
-        }
-      },
-      "reconfigure": {
-        "title": "Update {model} · {suffix} credentials",
-        "description": "Already have a session export? Enter just the `password` value (32 hex characters or Base64) and choose the BLE protocol from `gen`. The GT3 D usually uses Gen2.\\n\\n**No password?** Leave the field empty and continue to the pairing guide. The scooter can receive a new password only after you explicitly agree.",
-        "data": {
-          "password": "BLE password · leave blank for guided pairing",
-          "generation": "BLE protocol"
-        }
-      },
       "empty": {
         "title": "No new scooter found",
         "description": "Connectable adapters and proxies {scanners} · cached BLE devices {devices} · possible matches without a connection path {passive}. Turn the scooter on, disconnect other apps and search again near the adapter. Configured scooters are hidden.",
@@ -53,7 +28,7 @@
       },
       "migrate": {
         "title": "Transfer scooter · {suffix}",
-        "description": "This scooter is already configured under the previous domain. Confirm to transfer the saved BLE password, options, device and entities to ninebot_x3. The old entry will be replaced after a successful transfer. The scooter may be offline. Cancel to leave the old entry unchanged."
+        "description": "Migration keeps your device name, options and entity IDs. Turn on the scooter. The next step asks you to confirm pairing with a new password. Home Assistant replaces the old entry after successful setup."
       },
       "manual": {
         "title": "Enter address and serial number",
@@ -65,31 +40,33 @@
       },
       "pair_guide": {
         "title": "Pair {model} · {suffix}",
-        "description": "1. Check the last four serial characters, BLE address **{address}** and protocol **{generation}**.\\n2. Turn the parked scooter on, stay by its display and disconnect other Bluetooth apps.\\n3. Choose an action. For new pairing, accept the risk below and then approve the prompt on the scooter within 60 seconds.\\n\\n**A new password may replace access for other apps.** Recovery only tests a password saved locally during an earlier attempt. Home Assistant stores the password locally and checks a reading after reconnecting.",
+        "description": "1. Check the last four serial characters and BLE address **{address}**.\n2. Switch on the parked scooter and disconnect other Bluetooth apps.\n3. Confirm below, then press the scooter button once when prompted on its display. You have 60 seconds to respond.\n\n**Each pairing attempt creates a new BLE password.** Other apps may lose access. Home Assistant verifies the connection and stores the password locally.",
         "data": {
-          "action": "Action",
           "confirm": "I authorize new pairing and accept that other apps may lose access."
+        }
+      },
+      "model": {
+        "title": "Model for scooter · {suffix}",
+        "description": "The Bluetooth name does not identify a known model. Choose the model on the scooter label.",
+        "data": {
+          "profile": "Scooter model"
         }
       }
     },
     "error": {
-      "bad_format": "Password must be exactly 16 bytes.",
-      "invalid_auth": "Authentication rejected. Check your BLE password.",
       "busy": "Scooter busy. Disconnect other Bluetooth apps.",
       "unavailable": "No active adapter or proxy in range.",
-      "cannot_connect": "No valid response. Check password, range and free proxy connections.",
       "bad_address": "Enter the six bytes of the Bluetooth address separated by colons.",
       "bad_serial": "Enter 12 to 14 letters or digits.",
       "wrong_device": "The advertised name does not match the serial number. Check the address.",
       "not_seen": "Home Assistant cannot see this address. Check the address and retry closer to an adapter or proxy.",
       "no_route": "Address detected without a connection path. Check active GATT support on the proxy or USB adapter range.",
-      "consent_required": "Confirm the potential change on the scooter or select another action.",
-      "pair_timeout": "No confirmation within 60 seconds. If you pressed the button, verify the saved attempt first.",
-      "pair_rejected": "The scooter declined pairing or login. Check the protocol or use your existing password.",
+      "consent_required": "Confirm new pairing to continue.",
+      "pair_timeout": "Confirmation timed out. Start a new attempt and watch the scooter display.",
+      "pair_rejected": "The scooter declined pairing or login. Disconnect other apps and check the model.",
       "pair_storage": "Could not save the local recovery password. Check disk space and write permissions.",
-      "no_pending": "No saved attempt remains.",
       "pair_wrong_device": "Serial number mismatch. No password was set. Check the selected device.",
-      "pair_failed": "Connection or measurement failed. Verify the saved attempt first if available. Keep the scooter on and disconnect other apps."
+      "pair_failed": "Connection or measurement failed. Check Bluetooth range and start a new pairing attempt."
     },
     "abort": {
       "already_configured": "Scooter already configured.",
@@ -97,12 +74,10 @@
       "reauth_successful": "Authentication successful.",
       "reconfigure_successful": "Credentials updated.",
       "migration_missing": "The previous entry is no longer available. Restart setup.",
-      "already_in_progress": "Setup already in progress.",
-      "storage_failed": "The local pairing record could not be read. Check your Home Assistant installation."
+      "already_in_progress": "Setup already in progress."
     },
     "progress": {
-      "press_button": "**Scooter · {suffix}** — When the scooter display prompts you, press the button once to approve pairing within 60 seconds. Keep the scooter on and this dialog open while Home Assistant reconnects and checks a reading.",
-      "verify_password": "Home Assistant is verifying the saved password and a reading from scooter · {suffix}. No new password will be set."
+      "press_button": "**Scooter · {suffix}** — When the scooter display prompts you, press the button once to approve pairing within 60 seconds. Keep the scooter on and this dialog open while Home Assistant reconnects and checks a reading."
     }
   },
   "options": {
@@ -132,19 +107,6 @@
       "options": {
         "rescan": "Search again",
         "manual": "Enter address and serial number"
-      }
-    },
-    "generation": {
-      "options": {
-        "gen2": "Gen2",
-        "gen3": "Gen3"
-      }
-    },
-    "pair_action": {
-      "options": {
-        "pair": "Set a new BLE password with the scooter",
-        "recover": "Verify the saved attempt without pairing again",
-        "existing": "Return to password entry"
       }
     }
   },
