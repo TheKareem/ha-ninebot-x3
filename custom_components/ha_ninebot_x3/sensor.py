@@ -94,7 +94,7 @@ def descriptions_for(model):
     return (
         *registers(model.basic + model.extra),
         *(
-            describe(f"cell_{i:02}", "V", diagnostic=True, precision=4)
+            describe(f"cell_{i:02}", "V", diagnostic=True, precision=3)
             for i in range(1, model.cells + 1)
         ),
         *(
@@ -103,8 +103,8 @@ def descriptions_for(model):
         ),
         *(
             (
-                describe("cell_min", "V", precision=4),
-                describe("cell_max", "V", precision=4),
+                describe("cell_min", "V", precision=3),
+                describe("cell_max", "V", precision=3),
                 describe("cell_delta", "mV"),
                 describe("cell_sum", "V", diagnostic=True),
                 describe("cell_difference", "mV", diagnostic=True),
