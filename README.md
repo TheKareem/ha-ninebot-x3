@@ -46,6 +46,25 @@ Ein abgebrochener Versuch kann den vorherigen Zugang bereits geändert haben. Be
 
 Der Ablauf orientiert sich an der [AuthV2-Referenz und CLI](NOTICE.md). Am GT3 D wurden der Ablauf mit der CLI und die Identitätsprüfung mit der HA-Komponente über macOS erprobt. Die vollständige Kopplung in Home Assistant wurde mit simuliertem Funkgerät getestet. Weitere Profile und die Kopplung über einen physischen ESPHome-Proxy sind experimentell.
 
+### Kopplung im Protokoll prüfen
+
+Bei einem fehlgeschlagenen Versuch schreibt die Integration eine Zusammenfassung als Warnung. Öffne **Einstellungen → System → Protokolle → Home Assistant Core** und suche nach `Pairing attempt=`. Falls nötig, wähle im Menü **Unveränderte Protokolle anzeigen**. Die Nummer hinter `attempt` gilt für einen Versuch und beginnt nach einem Neustart wieder bei 1.
+
+- `stage` zeigt den letzten Schritt, `error` und `cause` die Fehlerklassen. `elapsed_ms` enthält die Gesamtdauer, `durations_ms` die einzelnen Schritte in Millisekunden.
+- `pending` zählt Antworten des Scooters, die noch auf die Bestätigung warten. `button_timeout` bedeutet, dass die abschließende Antwort fehlte. Daraus lässt sich nicht ableiten, ob die Taste gedrückt wurde.
+- `link_loss=button_wait@5000ms` bedeutet beispielsweise, dass Bluetooth fünf Sekunden nach Beginn des Versuchs während der Tastenbestätigung eine Trennung gemeldet hat. `none` bedeutet nur, dass die erste Verbindung keine unerwartete Trennung gemeldet hat.
+- `reconnect_lookups` zählt die Abfragen des Bluetooth-Caches beim Wiederverbinden. `reconnect_login` umfasst den zweiten Verbindungsaufbau und die Anmeldung. `AuthenticationFailed` weist auf eine Ablehnung hin, `HandshakeFailed` mit `cause=TimeoutError` auf eine ausgebliebene Antwort. Ab `verify_identity` war die Anmeldung erfolgreich.
+
+Für einzelne Schritte während der Kopplung kannst du vor dem Versuch unter **Entwicklerwerkzeuge → Aktionen** im YAML-Modus die [Protokollstufe ändern](https://www.home-assistant.io/integrations/logger/).
+
+```yaml
+action: logger.set_level
+data:
+  custom_components.ha_ninebot_x3.pairing_log: debug
+```
+
+Stelle danach auf dem gleichen Weg die bisherige Stufe wieder her (üblicherweise `warning`). Aktiviere nur diesen Logger. Er protokolliert weder Passwörter noch Seriennummern, Bluetooth-Adressen, Paketdaten oder Fehlermeldungen der Bibliotheken im Wortlaut. Teile bei Rückfragen nur die Zeilen des betreffenden Versuchs. Die Protokollierung selbst startet keine Kopplung.
+
 ## Installation
 
 Vorausgesetzt werden Home Assistant Core ab **2026.12.0**, die Bluetooth-Integration mit mindestens einem verbindungsfähigen Adapter sowie ein Scooter, der die lokale Kopplung unterstützt. Getestet mit Home Assistant Core 2026.12.3 und Python 3.14. Es ist kein zusätzliches Python-Skript auf dem ESP erforderlich.

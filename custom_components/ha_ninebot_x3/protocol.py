@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import scootscoot as sc
 
+from .pairing_log import PairingTrace
 from .profiles import GT3_D, SERIAL, identify
 from .registers import SECOND, decode, derived, unpack
 
@@ -37,10 +38,14 @@ def client(device, name, key, model=None, generation=None):
     )
 
 
-async def validate(device, name, key, model=GT3_D, generation=None):
+async def validate(
+    device, name, key, model=GT3_D, generation=None, *, trace: PairingTrace | None = None
+):
     """Prove this credential with a genuine telemetry response. No registration."""
+    trace = trace or PairingTrace()
     async with asyncio.timeout(45):
         async with client(device, name, key, model, generation).session() as session:
+            trace.step("verify_identity")
             ensure_target(session, name)
             for board, field, index, size in model.basic:
                 if field not in {"rBattery", "rBMSVolt", "rBmsSOC"}:
@@ -49,13 +54,21 @@ async def validate(device, name, key, model=GT3_D, generation=None):
                 if model.key == "max_g3" and board == "BMS1":
                     targets = (0x07, 0x22)
                 for address in targets:
+                    if field == "rBattery":
+                        trace.step("read_vcu_battery")
+                    elif field == "rBMSVolt":
+                        trace.step("read_bms_voltage")
+                    else:
+                        trace.step("read_bms_soc")
                     raw = await session.read_raw(address, index, size)
                     if (
                         raw is not None
                         and len(raw) == size
                         and unpack(board, field, raw, cells=model.cells)
                     ):
+                        trace.step("reading_verified")
                         return
+                    trace.step("response_missing" if raw is None else "response_invalid")
     raise NoMeasurements
 
 

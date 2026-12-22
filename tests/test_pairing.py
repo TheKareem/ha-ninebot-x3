@@ -1,11 +1,12 @@
 """Exercise the owner's guided setup without access to any real adapter."""
 
 import asyncio
+import logging
 import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import ANY, AsyncMock, Mock
 
 import probatio as vol
 import pytest
@@ -17,7 +18,7 @@ from scootscoot.crypto import CryptoStatus, NbCrypto
 from scootscoot.framing import BT_ID, CMD_AUTH, CMD_PRE_COMM, CMD_SET_PWD, SYNC1
 from test_integration import ADDRESS, RADIO, SERIAL
 
-from custom_components.ha_ninebot_x3 import pairing, protocol
+from custom_components.ha_ninebot_x3 import pairing, pairing_log, protocol
 from custom_components.ha_ninebot_x3.const import DOMAIN
 from custom_components.ha_ninebot_x3.profiles import GT3_D, MODELS
 
@@ -75,22 +76,50 @@ class Channel:
 @pytest.mark.parametrize(
     "model,gen,serial", [(GT3_D, "gen2", SERIAL), (MODELS["f3"], "gen3", "1EFDA1234A5678")]
 )
-async def test_wait_for_button_without_rewriting_password(model, gen, serial):
+async def test_wait_for_button_without_rewriting_password(model, gen, serial, caplog):
+    caplog.set_level(logging.DEBUG, logger=pairing_log.__name__)
     channel = Channel(model, gen, serial, answers=(0, 0, 1))
     save = AsyncMock(return_value=KEY)
-    result = await pairing.negotiate(channel, serial, model, gen, save)
+    trace = pairing_log.PairingTrace()
+    result = await pairing.negotiate(channel, serial, model, gen, save, trace=trace)
     assert result.confirmed and result.key == KEY
     assert channel.commands == [CMD_PRE_COMM, CMD_SET_PWD, CMD_AUTH]
     save.assert_awaited_once()
+    assert trace.pending == 2
+    for step in (
+        "pre_comm_wait",
+        "identity_check",
+        "save_pending",
+        "set_pwd_send",
+        "button_wait",
+        "button_confirmed",
+        "auth_accepted",
+    ):
+        assert f"stage={step}" in caplog.text
+    assert "pending=2" in caplog.text
+    for secret in (
+        serial,
+        serial.encode().hex(),
+        KEY.hex(),
+        channel.auth.hex(),
+        channel.response.hex(),
+    ):
+        assert secret not in caplog.text
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("pending", [(), (0,), (0, 0)])
-async def test_missing_ack_closes_link_without_reissuing(monkeypatch, pending):
+async def test_missing_ack_closes_link_without_reissuing(monkeypatch, pending, caplog):
     channel = Channel(answers=pending)
     monkeypatch.setattr(pairing, "CONFIRM_SECONDS", 0.02)
     save = AsyncMock(return_value=KEY)
-    result = await pairing.negotiate(channel, SERIAL, GT3_D, "gen2", save)
+    trace = pairing_log.PairingTrace()
+    result = await pairing.negotiate(channel, SERIAL, GT3_D, "gen2", save, trace=trace)
+    trace.step("reconnect_login")
+    trace.finish("pair_timeout", sc.HandshakeFailed(KEY.hex()))
+    assert "button_timeout:" in caplog.text and f"pending={len(pending)}" in caplog.text
+    assert "stage=reconnect_login error=HandshakeFailed" in caplog.text
+    assert KEY.hex() not in caplog.text
     assert not result.confirmed and result.key == KEY
     assert str(KEY) not in repr(result)
     assert channel.commands == [CMD_PRE_COMM, CMD_SET_PWD]
@@ -108,7 +137,14 @@ async def test_lost_login_reply_after_confirmed_button():
         return await recv(seconds)
 
     channel.recv = lose_login_reply
-    result = await pairing.negotiate(channel, SERIAL, GT3_D, "gen2", AsyncMock(return_value=KEY))
+    result = await pairing.negotiate(
+        channel,
+        SERIAL,
+        GT3_D,
+        "gen2",
+        AsyncMock(return_value=KEY),
+        trace=pairing_log.PairingTrace(),
+    )
     assert result.confirmed and result.key == KEY
     assert channel.commands == [CMD_PRE_COMM, CMD_SET_PWD, CMD_AUTH]
 
@@ -118,13 +154,17 @@ async def test_rejection_stops_and_identity_checked_before_write():
     save = AsyncMock(return_value=KEY)
     channel = Channel(answers=(2,))
     with pytest.raises(sc.AuthenticationFailed):
-        await pairing.negotiate(channel, SERIAL, GT3_D, "gen2", save)
+        await pairing.negotiate(
+            channel, SERIAL, GT3_D, "gen2", save, trace=pairing_log.PairingTrace()
+        )
     assert channel.commands == [CMD_PRE_COMM, CMD_SET_PWD]
     channel = Channel()
     channel.serial = b"03SDG1234A1234"
     save.reset_mock()
     with pytest.raises(pairing.WrongScooter):
-        await pairing.negotiate(channel, SERIAL, GT3_D, "gen2", save)
+        await pairing.negotiate(
+            channel, SERIAL, GT3_D, "gen2", save, trace=pairing_log.PairingTrace()
+        )
     save.assert_not_awaited()
     assert channel.commands == [CMD_PRE_COMM]
 
@@ -134,7 +174,9 @@ async def test_storage_failure_prevents_password_write():
     save = AsyncMock(side_effect=pairing.StorageFailure)
     channel = Channel()
     with pytest.raises(pairing.StorageFailure):
-        await pairing.negotiate(channel, SERIAL, GT3_D, "gen2", save)
+        await pairing.negotiate(
+            channel, SERIAL, GT3_D, "gen2", save, trace=pairing_log.PairingTrace()
+        )
     assert channel.commands == [CMD_PRE_COMM]
 
 
@@ -155,7 +197,7 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
     monkeypatch.setattr(bluetooth, "async_track_unavailable", Mock(return_value=lambda: None))
     saved = []
 
-    async def start(hass, device, name, model, generation):
+    async def start(hass, device, name, model, generation, *, trace):
         key = await pairing.prepare_key(hass, name)
         saved.append(key)
         assert key == await pairing.pending_key(hass, name)
@@ -164,14 +206,14 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
     real_provision = pairing.provision
     submit = AsyncMock(side_effect=start)
 
-    async def verify_session(device, name, key, model, generation):
+    async def verify_session(device, name, key, model, generation, *, trace):
         assert key == saved[-1]
         progress = await cfg.flow.async_configure(fid)
         assert progress["progress_action"] == ("verify_missing" if len(saved) <= 3 else "verify")
         if len(saved) == 1:
-            raise sc.AuthenticationFailed
+            raise sc.AuthenticationFailed(f"{key.hex()} {name}") from TimeoutError(ADDRESS)
         if len(saved) == 2:
-            raise TimeoutError
+            raise TimeoutError(f"{name} {ADDRESS}")
 
     check = AsyncMock(side_effect=verify_session)
     monkeypatch.setattr(pairing, "provision", submit)
@@ -228,6 +270,22 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
         assert retry["errors"] == {"base": "pair_timeout"}
         assert saved[0] != saved[1]
         assert check.await_count == 2
+        failures = [
+            record.getMessage()
+            for record in caplog.records
+            if record.name == pairing_log.__name__
+            and record.levelno == logging.WARNING
+            and "result=pair_timeout" in record.getMessage()
+        ]
+        assert len(failures) == 2
+        assert "error=AuthenticationFailed cause=TimeoutError" in failures[0]
+        assert "error=TimeoutError" in failures[1]
+        assert all(
+            "stage=reconnect_login" in line and "verify_missing:" in line for line in failures
+        )
+        assert all("reconnect_lookups=1" in line for line in failures)
+        assert failures[0].split()[1] != failures[1].split()[1]
+        assert SERIAL not in str(failures) and ADDRESS not in str(failures)
         assert not cfg.async_entries(DOMAIN)
         check.reset_mock()
         cfg.flow.async_abort(fid)
@@ -248,7 +306,7 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
         entry = result["result"]
         assert len(set(saved)) == 3
         assert entry.data["password"] == saved[-1].hex()
-        check.assert_awaited_once_with(RADIO, SERIAL, saved[-1], GT3_D, "gen2")
+        check.assert_awaited_once_with(RADIO, SERIAL, saved[-1], GT3_D, "gen2", trace=ANY)
         assert submit.await_count == 3
         await hass.async_block_till_done()
         assert await pairing.pending_key(hass, SERIAL) is None
@@ -271,13 +329,13 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
         disconnected = asyncio.Event()
 
         @asynccontextmanager
-        async def open_link(device, profile):
+        async def open_link(device, profile, *, trace):
             try:
                 yield channel
             finally:
                 disconnected.set()
 
-        async def check_reconnect(device, name, key, model, gen):
+        async def check_reconnect(device, name, key, model, gen, *, trace):
             assert disconnected.is_set() and key == KEY
             assert entry.runtime_data.pairing_guard().locked()
 
@@ -315,7 +373,82 @@ async def test_abort_releases_connection(monkeypatch):
     monkeypatch.setattr(pairing, "select_transport", Mock(return_value=object()))
     monkeypatch.setattr(pairing, "BleTransport", Mock(return_value=channel))
     with pytest.raises(asyncio.CancelledError):
-        async with pairing.pairing_link(RADIO, GT3_D.transport("gen2")):
+        async with pairing.pairing_link(
+            RADIO, GT3_D.transport("gen2"), trace=pairing_log.PairingTrace()
+        ):
             raise asyncio.CancelledError
     channel.stop.assert_awaited_once()
     client.disconnect.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("dropped", [False, True])
+async def test_pairing_disconnect_diagnostics(monkeypatch, caplog, dropped):
+    caplog.set_level(logging.DEBUG, logger=pairing_log.__name__)
+    client = Mock(backend_id="bluez_dbus", disconnect=AsyncMock())
+    connect = AsyncMock(return_value=client)
+    channel = Mock(start=AsyncMock(), stop=AsyncMock())
+    monkeypatch.setattr(pairing, "establish_connection", connect)
+    monkeypatch.setattr(pairing, "select_transport", Mock(return_value=pairing.NORDIC_UART))
+    monkeypatch.setattr(pairing, "BleTransport", Mock(return_value=channel))
+    trace = pairing_log.PairingTrace()
+    async with pairing.pairing_link(RADIO, GT3_D.transport("gen2"), trace=trace):
+        callback = connect.await_args.kwargs["disconnected_callback"]
+        trace.step("button_wait")
+        if dropped:
+            callback(client)
+    callback(client)  # Normal teardown must never be reported as a radio failure.
+    assert "stage=connected_bluez" in caplog.text
+    assert "stage=nordic_uart" in caplog.text
+    assert ("link_loss=button_wait@" in caplog.text) is dropped
+    assert ("link_loss=" in caplog.text) is dropped
+    assert trace.stage == "disconnect"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("valid", [False, True])
+async def test_verification_diagnostics(monkeypatch, caplog, valid):
+    caplog.set_level(logging.DEBUG, logger=pairing_log.__name__)
+    trace = pairing_log.PairingTrace()
+    session = SimpleNamespace(
+        serial=SERIAL, read_raw=AsyncMock(return_value=b"\x31\x00" if valid else None)
+    )
+
+    @asynccontextmanager
+    async def connected(self):
+        yield session
+
+    monkeypatch.setattr(sc.Scooter, "session", connected)
+    if valid:
+        await protocol.validate(RADIO, SERIAL, KEY, trace=trace)
+        trace.finish(None)
+        assert "result=verified stage=reading_verified" in caplog.text
+        assert all(
+            r.levelno < logging.WARNING for r in caplog.records if r.name == pairing_log.__name__
+        )
+    else:
+        with pytest.raises(protocol.NoMeasurements) as err:
+            await protocol.validate(RADIO, SERIAL, KEY, trace=trace)
+        trace.finish("pair_no_reading", err.value)
+        assert "response_missing" in caplog.text and "error=NoMeasurements" in caplog.text
+    assert "stage=verify_identity" in caplog.text
+    assert "stage=read_vcu_battery" in caplog.text
+    assert all(value not in caplog.text for value in (SERIAL, ADDRESS, KEY.hex()))
+
+
+def test_trace_durations_and_private_exception_data(monkeypatch, caplog):
+    monkeypatch.setattr(pairing_log, "monotonic", Mock(side_effect=[0, 1, 3, 5, 6]))
+    trace = pairing_log.PairingTrace()
+    trace.step("button_wait")
+    trace.disconnected()
+    trace.step("reconnect_login")
+    try:
+        raise sc.ProtocolError(f"{SERIAL} {KEY.hex()}") from ValueError(ADDRESS)
+    except sc.ProtocolError as exc:
+        trace.finish("pair_timeout", exc)
+    assert "elapsed_ms=6000" in caplog.text
+    assert "link_loss=button_wait@3000ms" in caplog.text
+    assert "durations_ms=[start:1000,button_wait:4000,reconnect_login:1000]" in caplog.text
+    assert "error=ProtocolError cause=ValueError" in caplog.text
+    assert all(value not in caplog.text for value in (SERIAL, ADDRESS, KEY.hex()))
+    assert not any(record.exc_info for record in caplog.records)

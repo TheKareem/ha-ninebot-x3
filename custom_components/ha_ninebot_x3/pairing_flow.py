@@ -12,6 +12,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from . import pairing, protocol
 from .const import DOMAIN
+from .pairing_log import PairingTrace
 from .polling import interval_errors, intervals, polling_fields, polling_options
 
 
@@ -103,58 +104,76 @@ class PairingFlow:
         )
 
     async def _run_assistant(self):
+        trace = PairingTrace()
+        trace.step("gen2" if self._generation == "gen2" else "gen3")
         # Discovery and manual flows can refer to the same scooter simultaneously.
         active = self.hass.data.setdefault(f"{DOMAIN}_pairing", set())
+        trace.step("reservation")
         if self._name in active or self._address in active:
-            return "busy"
+            return trace.finish("busy")
         active.update((self._name, self._address))
         coordinator = getattr(self._pair_entry, "runtime_data", None)
         guard = coordinator.pairing_guard() if coordinator else nullcontext()
         try:
+            trace.step("wait_for_telemetry")
             async with asyncio.timeout(185), guard:
-                return await self._pair_and_check()
-        except pairing.WrongScooter:
-            return "pair_wrong_device"
-        except pairing.StorageFailure, HomeAssistantError:
-            return "pair_storage"
-        except sc.VehicleBusy:
-            return "busy"
-        except protocol.NoMeasurements:
-            return "pair_no_reading"
-        except sc.AuthenticationFailed, sc.PairingRequired:
-            if self._pair_action == "verify_missing":
-                return "pair_timeout"
-            return "pair_rejected"
+                result = await self._pair_and_check(trace)
+            return trace.finish(result)
+        except asyncio.CancelledError as exc:
+            trace.finish("cancelled", exc)
+            raise
         except (
+            pairing.WrongScooter,
+            pairing.StorageFailure,
+            HomeAssistantError,
+            protocol.NoMeasurements,
             TimeoutError,
             sc.ScootScootError,
             BleakError,
             OSError,
             ValueError,
-        ):
-            if self._pair_action == "verify_missing":
-                return "pair_timeout"
-            if self._pair_action == "verify":
-                return "pair_verify_failed"
-            return "pair_failed"
+        ) as exc:
+            return trace.finish(self._pair_error_code(exc), exc)
         finally:
             active.difference_update((self._name, self._address))
 
-    async def _pair_and_check(self):
+    def _pair_error_code(self, exc):
+        if isinstance(exc, pairing.WrongScooter):
+            return "pair_wrong_device"
+        if isinstance(exc, (pairing.StorageFailure, HomeAssistantError)):
+            return "pair_storage"
+        if isinstance(exc, sc.VehicleBusy):
+            return "busy"
+        if isinstance(exc, protocol.NoMeasurements):
+            return "pair_no_reading"
+        if self._pair_action == "verify_missing":
+            return "pair_timeout"
+        if isinstance(exc, (sc.AuthenticationFailed, sc.PairingRequired)):
+            return "pair_rejected"
+        if self._pair_action == "verify":
+            return "pair_verify_failed"
+        return "pair_failed"
+
+    async def _pair_and_check(self, trace):
+        trace.step("initial_route")
         device = bluetooth.async_ble_device_from_address(self.hass, self._address, connectable=True)
         if device is None:
             return "unavailable"
         result = await pairing.provision(
-            self.hass, device, self._name, self._model, self._generation
+            self.hass, device, self._name, self._model, self._generation, trace=trace
         )
         # Refresh the progress text while retaining the same cancellable task and lock.
         self._pair_action = "verify" if result.confirmed else "verify_missing"
+        trace.step("verify_confirmed" if result.confirmed else "verify_missing")
         await self.hass.config_entries.flow.async_configure(self.flow_id)
         # A proxy can briefly lose the route while the scooter resumes advertising.
+        trace.step("reconnect_delay")
         await asyncio.sleep(2)
+        trace.step("reconnect_route")
         for attempt in range(11):
             if attempt:
                 await asyncio.sleep(1)
+            trace.lookup()
             device = bluetooth.async_ble_device_from_address(
                 self.hass, self._address, connectable=True
             )
@@ -163,6 +182,9 @@ class PairingFlow:
         else:
             return "unavailable"
         # No password write here, including when the final notification was lost.
-        await protocol.validate(device, self._name, result.key, self._model, self._generation)
+        trace.step("reconnect_login")
+        await protocol.validate(
+            device, self._name, result.key, self._model, self._generation, trace=trace
+        )
         self._pair_key = result.key
         return None

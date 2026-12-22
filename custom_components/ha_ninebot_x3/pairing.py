@@ -15,9 +15,11 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 from scootscoot.crypto import CryptoStatus, NbCrypto
 from scootscoot.framing import CMD_AUTH, CMD_PRE_COMM, CMD_SET_PWD, build_frame, parse_frame
+from scootscoot.profiles.types import NINEBOT_CUSTOM, NORDIC_UART
 from scootscoot.transport import BleTransport, select_transport
 
 from .const import DOMAIN
+from .pairing_log import PairingTrace
 
 CONFIRM_SECONDS = 60
 
@@ -68,21 +70,53 @@ async def prepare_key(hass, name):
 
 
 @asynccontextmanager
-async def pairing_link(device, profile):
+async def pairing_link(device, profile, *, trace: PairingTrace | None = None):
     """Use HA's resolved device and proxy routing. Always release the GATT slot."""
+    trace = trace or PairingTrace()
+    monitoring = False
+
+    def on_disconnect(_client):
+        # Ignore connector retries and our own normal disconnect before verification.
+        if monitoring:
+            trace.disconnected()
+
+    trace.step("connect")
     client = await establish_connection(
-        BleakClientWithServiceCache, device, "Ninebot X3 pairing", timeout=18
+        BleakClientWithServiceCache,
+        device,
+        "Ninebot X3 pairing",
+        timeout=18,
+        disconnected_callback=on_disconnect,
     )
+    monitoring = True
     try:
-        channel = BleTransport(client, select_transport(client, profile.transports))
+        # Backends can supply arbitrary labels. Only record recognized categories.
+        backend = getattr(client, "backend_id", None)
+        if backend == "bluez_dbus":
+            trace.step("connected_bluez")
+        elif backend in ("ESPHomeClient", "ESPHomeBleakClient", "esphome"):
+            trace.step("connected_esphome")
+        else:
+            trace.step("connected")
+        trace.step("select_service")
+        service = select_transport(client, profile.transports)
+        if service == NORDIC_UART:
+            trace.step("nordic_uart")
+        elif service == NINEBOT_CUSTOM:
+            trace.step("ninebot_custom")
+        channel = BleTransport(client, service)
+        trace.step("subscribe")
         await channel.start()
         try:
             await asyncio.sleep(0.25)
             channel.drain()
             yield channel
+            trace.step("unsubscribe")
         finally:
             await channel.stop()
+        trace.step("disconnect")
     finally:
+        monitoring = False
         await client.disconnect()
 
 
@@ -99,36 +133,49 @@ def _reply(crypto, raw, board, command):
     return frame
 
 
-async def _confirm(channel, crypto, board, sync, key):
+async def _confirm(channel, crypto, board, sync, key, trace):
     """Send once. The scooter can notify us asynchronously after a button press."""
     request = build_frame(board, CMD_SET_PWD, 0, key, sync2=sync)
+    trace.step("set_pwd_send")
     await channel.send(crypto.encrypt(request))
+    trace.step("button_wait")
     try:
         async with asyncio.timeout(CONFIRM_SECONDS):
             while True:
                 raw = await channel.recv(CONFIRM_SECONDS)
                 reply = _reply(crypto, raw, board, CMD_SET_PWD)
                 if reply.index == 1:
+                    trace.step("button_confirmed")
                     return True
                 if reply.index != 0:
+                    trace.step("button_rejected")
                     raise sc.AuthenticationFailed("Pairing declined")
                 # Pending notifications never extend the original deadline.
+                trace.waiting()
     except TimeoutError:
+        trace.step("button_timeout")
         return False
 
 
-async def negotiate(channel, name, model, generation, save_key):
+async def negotiate(
+    channel, name, model, generation, save_key, *, trace: PairingTrace | None = None
+):
     """Check identity before requesting a password change on the selected scooter."""
+    trace = trace or PairingTrace()
     suite = model.transport(generation).crypto
     board = model.ble
     crypto = NbCrypto(ecb_input=suite.ecb_input, strict_replay=True)
     crypto.set_key(name.encode(), suite.initial_key2)
     hello = crypto.encrypt(build_frame(board, CMD_PRE_COMM, 0, sync2=suite.sync2))
+    trace.step("pre_comm_send")
     await channel.send(hello)
+    trace.step("pre_comm_wait")
     raw = await channel.recv(8)
+    trace.step("pre_comm_check")
     if raw == hello:
         raise sc.VehicleBusy("Pairing request echoed")
     hello_reply = _reply(crypto, raw, board, CMD_PRE_COMM)
+    trace.step("identity_check")
     auth, serial = hello_reply.data[:16], hello_reply.data[16:30]
     if len(serial) != 14 or serial.rstrip(b"\0 ") != name.encode():
         raise WrongScooter
@@ -136,28 +183,35 @@ async def negotiate(channel, name, model, generation, save_key):
     crypto.set_auth_param(auth)
     crypto.start_sn()
     crypto.set_key(name.encode(), auth)
+    trace.step("save_pending")
     key = await save_key()
-    if not await _confirm(channel, crypto, board, sync, key):
+    if not await _confirm(channel, crypto, board, sync, key, trace):
         # A missing notification tells us nothing about whether the key was stored.
         # Close this link before attempting a normal read-only session.
         return PairingResult(key, confirmed=False)
     crypto.set_key(key, auth)
+    trace.step("auth_send")
     await channel.send(crypto.encrypt(build_frame(board, CMD_AUTH, 0, serial, sync2=sync)))
+    trace.step("auth_wait")
     try:
         raw = await channel.recv(5)
     except TimeoutError:
         # SET_PWD was acknowledged. The independent login still has to succeed.
+        trace.step("auth_timeout")
         return PairingResult(key, confirmed=True)
+    trace.step("auth_check")
     if _reply(crypto, raw, board, CMD_AUTH).index != 1:
         raise sc.AuthenticationFailed("Pairing login failed")
+    trace.step("auth_accepted")
     return PairingResult(key, confirmed=True)
 
 
-async def provision(hass, device, name, model, generation):
+async def provision(hass, device, name, model, generation, *, trace: PairingTrace | None = None):
+    trace = trace or PairingTrace()
     async with asyncio.timeout(110):
-        async with pairing_link(device, model.transport(generation)) as channel:
+        async with pairing_link(device, model.transport(generation), trace=trace) as channel:
             return await negotiate(
-                channel, name, model, generation, lambda: prepare_key(hass, name)
+                channel, name, model, generation, lambda: prepare_key(hass, name), trace=trace
             )
 
 
