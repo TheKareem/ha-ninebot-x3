@@ -48,8 +48,10 @@ class PairingFlow:
                     self._async_abort_entries_match({CONF_ADDRESS: self._address})
                 self._pair_error = None
                 self._pair_key = None
+                self._pair_action = "press_button"
+                # Register pair_wait before a fast connection can advance the UI.
                 self._pair_task = self.hass.async_create_task(
-                    self._run_assistant(), "Ninebot X3 assisted setup"
+                    self._run_assistant(), "Ninebot X3 assisted setup", eager_start=False
                 )
                 return self._pair_progress()
         return self.async_show_form(
@@ -71,7 +73,7 @@ class PairingFlow:
     def _pair_progress(self):
         return self.async_show_progress(
             step_id="pair_wait",
-            progress_action="press_button",
+            progress_action=self._pair_action,
             description_placeholders={"suffix": self._name[-4:]},
             progress_task=self._pair_task,
         )
@@ -115,20 +117,25 @@ class PairingFlow:
             return "pair_wrong_device"
         except pairing.StorageFailure, HomeAssistantError:
             return "pair_storage"
-        except sc.PairingTimeout:
-            return "pair_timeout"
         except sc.VehicleBusy:
             return "busy"
+        except protocol.NoMeasurements:
+            return "pair_no_reading"
         except sc.AuthenticationFailed, sc.PairingRequired:
+            if self._pair_action == "verify_missing":
+                return "pair_timeout"
             return "pair_rejected"
         except (
             TimeoutError,
             sc.ScootScootError,
             BleakError,
-            protocol.NoMeasurements,
             OSError,
             ValueError,
         ):
+            if self._pair_action == "verify_missing":
+                return "pair_timeout"
+            if self._pair_action == "verify":
+                return "pair_verify_failed"
             return "pair_failed"
         finally:
             active.difference_update((self._name, self._address))
@@ -137,12 +144,25 @@ class PairingFlow:
         device = bluetooth.async_ble_device_from_address(self.hass, self._address, connectable=True)
         if device is None:
             return "unavailable"
-        key = await pairing.provision(self.hass, device, self._name, self._model, self._generation)
-        # Reconnect once with the password just issued in this attempt.
+        result = await pairing.provision(
+            self.hass, device, self._name, self._model, self._generation
+        )
+        # Refresh the progress text while retaining the same cancellable task and lock.
+        self._pair_action = "verify" if result.confirmed else "verify_missing"
+        await self.hass.config_entries.flow.async_configure(self.flow_id)
+        # A proxy can briefly lose the route while the scooter resumes advertising.
         await asyncio.sleep(2)
-        device = bluetooth.async_ble_device_from_address(self.hass, self._address, connectable=True)
-        if device is None:
-            return "pair_failed"
-        await protocol.validate(device, self._name, key, self._model, self._generation)
-        self._pair_key = key
+        for attempt in range(11):
+            if attempt:
+                await asyncio.sleep(1)
+            device = bluetooth.async_ble_device_from_address(
+                self.hass, self._address, connectable=True
+            )
+            if device is not None:
+                break
+        else:
+            return "unavailable"
+        # No password write here, including when the final notification was lost.
+        await protocol.validate(device, self._name, result.key, self._model, self._generation)
+        self._pair_key = result.key
         return None

@@ -68,12 +68,14 @@
       "not_seen": "Home Assistant empfängt diese Adresse nicht. Prüfe die Adresse und suche näher am Adapter oder Proxy erneut.",
       "no_route": "Adresse empfangen, aber kein Verbindungsweg. Prüfe aktive GATT-Verbindungen am Proxy oder die Reichweite des USB-Adapters.",
       "consent_required": "Bestätige die neue Kopplung, um fortzufahren.",
-      "pair_timeout": "Die Bestätigung blieb aus. Starte einen neuen Versuch und achte auf das Display.",
+      "pair_timeout": "Home Assistant hat keine Bestätigung empfangen und konnte das neue Passwort beim Wiederverbinden nicht prüfen. Trenne andere Bluetooth-Apps, bleib nahe am Adapter oder Proxy und starte einen neuen Versuch.",
       "pair_rejected": "Der Scooter hat die Kopplung oder Anmeldung abgelehnt. Trenne andere Apps und prüfe das Modell.",
       "pair_storage": "Das Passwort konnte nicht sicher lokal gespeichert werden. Prüfe den Speicherplatz und die Schreibrechte.",
       "pair_wrong_device": "Die Seriennummer stimmt nicht überein. Es wurde kein Passwort gesetzt. Prüfe die Geräteauswahl.",
       "pair_failed": "Verbindung oder Messung fehlgeschlagen. Prüfe die Reichweite und starte eine neue Kopplung.",
-      "whole_seconds": "Gib ganze Sekunden ein."
+      "whole_seconds": "Gib ganze Sekunden ein.",
+      "pair_verify_failed": "Der Scooter hat die Kopplung bestätigt. Die erneute Bluetooth-Verbindung zur Prüfung ist fehlgeschlagen. Prüfe Reichweite und freie Verbindungen am Proxy.",
+      "pair_no_reading": "Die Anmeldung war erfolgreich, aber die Prüfung von Seriennummer und Messwert ist fehlgeschlagen. Prüfe das Modell und die Bluetooth-Verbindung."
     },
     "abort": {
       "already_configured": "Dieser Scooter ist bereits eingerichtet.",
@@ -83,7 +85,9 @@
       "already_in_progress": "Die Einrichtung läuft bereits."
     },
     "progress": {
-      "press_button": "**Scooter · {suffix}** — Bestätige die Kopplung einmal mit der Taste am Scooter, sobald das Display dich dazu auffordert. Du hast dafür bis zu 60 Sekunden. Lass den Scooter eingeschaltet und diesen Dialog offen, während Home Assistant die Verbindung und eine Messung prüft."
+      "press_button": "**Scooter · {suffix}** — Home Assistant verbindet sich. Drücke die Taste **einmal**, sobald das Display dich dazu auffordert. Lass den Scooter eingeschaltet und das Fenster offen. Die Bestätigung kann bis zu 60 Sekunden dauern.",
+      "verify": "**Scooter · {suffix}** — Kopplung bestätigt. Home Assistant verbindet sich erneut und prüft einen Messwert. Du musst die Taste nicht noch einmal drücken.",
+      "verify_missing": "**Scooter · {suffix}** — Keine Bestätigung empfangen. Home Assistant prüft jetzt, ob der Scooter das neue Passwort trotzdem gespeichert hat. Lass ihn eingeschaltet und drücke die Taste nicht erneut."
     }
   },
   "options": {

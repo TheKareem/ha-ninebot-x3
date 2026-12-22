@@ -185,7 +185,11 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         flow = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=info)
         assert flow["step_id"] == "pair_guide"
         provision = AsyncMock(
-            side_effect=[bytes(range(16)), bytes(reversed(range(16))), bytes([17]) * 16]
+            side_effect=[
+                pairing.PairingResult(bytes(range(16)), confirmed=False),
+                pairing.PairingResult(bytes(reversed(range(16))), confirmed=True),
+                pairing.PairingResult(bytes([17]) * 16, confirmed=True),
+            ]
         )
         monkeypatch.setattr(pairing, "provision", provision)
 

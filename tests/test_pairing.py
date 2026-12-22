@@ -54,15 +54,20 @@ class Channel:
             self.crypto.set_key(self.serial, self.auth)
         elif cmd == CMD_SET_PWD:
             assert plain[7:] == KEY
-            index = next(self.answers)
-            self.reply(cmd, index)
-            if index == 1:
-                self.crypto.set_key(KEY, self.auth)
+            assert self.commands.count(CMD_SET_PWD) == 1
         else:
             assert cmd == CMD_AUTH and plain[7:] == self.serial
             self.reply(cmd, 1)
 
     async def recv(self, seconds):
+        if self.commands[-1] == CMD_SET_PWD:
+            index = next(self.answers, None)
+            if index is None:
+                await asyncio.sleep(seconds)
+                raise TimeoutError
+            self.reply(CMD_SET_PWD, index)
+            if index == 1:
+                self.crypto.set_key(KEY, self.auth)
         return self.response
 
 
@@ -70,13 +75,42 @@ class Channel:
 @pytest.mark.parametrize(
     "model,gen,serial", [(GT3_D, "gen2", SERIAL), (MODELS["f3"], "gen3", "1EFDA1234A5678")]
 )
-async def test_poll_same_key_until_button(monkeypatch, model, gen, serial):
-    channel = Channel(model, gen, serial)
+async def test_wait_for_button_without_rewriting_password(model, gen, serial):
+    channel = Channel(model, gen, serial, answers=(0, 0, 1))
     save = AsyncMock(return_value=KEY)
-    monkeypatch.setattr(pairing, "POLL_SECONDS", 0.001)
-    assert await pairing.negotiate(channel, serial, model, gen, save) == KEY
-    assert channel.commands == [CMD_PRE_COMM, CMD_SET_PWD, CMD_SET_PWD, CMD_AUTH]
+    result = await pairing.negotiate(channel, serial, model, gen, save)
+    assert result.confirmed and result.key == KEY
+    assert channel.commands == [CMD_PRE_COMM, CMD_SET_PWD, CMD_AUTH]
     save.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("pending", [(), (0,), (0, 0)])
+async def test_missing_ack_closes_link_without_reissuing(monkeypatch, pending):
+    channel = Channel(answers=pending)
+    monkeypatch.setattr(pairing, "CONFIRM_SECONDS", 0.02)
+    save = AsyncMock(return_value=KEY)
+    result = await pairing.negotiate(channel, SERIAL, GT3_D, "gen2", save)
+    assert not result.confirmed and result.key == KEY
+    assert str(KEY) not in repr(result)
+    assert channel.commands == [CMD_PRE_COMM, CMD_SET_PWD]
+    save.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_lost_login_reply_after_confirmed_button():
+    channel = Channel(answers=(1,))
+    recv = channel.recv
+
+    async def lose_login_reply(seconds):
+        if channel.commands[-1] == CMD_AUTH:
+            raise TimeoutError
+        return await recv(seconds)
+
+    channel.recv = lose_login_reply
+    result = await pairing.negotiate(channel, SERIAL, GT3_D, "gen2", AsyncMock(return_value=KEY))
+    assert result.confirmed and result.key == KEY
+    assert channel.commands == [CMD_PRE_COMM, CMD_SET_PWD, CMD_AUTH]
 
 
 @pytest.mark.asyncio
@@ -96,17 +130,12 @@ async def test_rejection_stops_and_identity_checked_before_write():
 
 
 @pytest.mark.asyncio
-async def test_unconfirmed_or_unstored_never_authenticates(monkeypatch):
+async def test_storage_failure_prevents_password_write():
     save = AsyncMock(side_effect=pairing.StorageFailure)
     channel = Channel()
     with pytest.raises(pairing.StorageFailure):
         await pairing.negotiate(channel, SERIAL, GT3_D, "gen2", save)
     assert channel.commands == [CMD_PRE_COMM]
-    channel = Channel()
-    monkeypatch.setattr(pairing, "CONFIRM_SECONDS", 0.02)
-    with pytest.raises(sc.PairingTimeout):
-        await pairing.negotiate(channel, SERIAL, GT3_D, "gen2", AsyncMock(return_value=KEY))
-    assert channel.commands == [CMD_PRE_COMM, CMD_SET_PWD]
 
 
 @pytest.mark.asyncio
@@ -130,13 +159,21 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
         key = await pairing.prepare_key(hass, name)
         saved.append(key)
         assert key == await pairing.pending_key(hass, name)
-        if len(saved) < 3:
-            raise sc.PairingTimeout
-        return key
+        return pairing.PairingResult(key, confirmed=len(saved) > 3)
 
     real_provision = pairing.provision
     submit = AsyncMock(side_effect=start)
-    check = AsyncMock()
+
+    async def verify_session(device, name, key, model, generation):
+        assert key == saved[-1]
+        progress = await cfg.flow.async_configure(fid)
+        assert progress["progress_action"] == ("verify_missing" if len(saved) <= 3 else "verify")
+        if len(saved) == 1:
+            raise sc.AuthenticationFailed
+        if len(saved) == 2:
+            raise TimeoutError
+
+    check = AsyncMock(side_effect=verify_session)
     monkeypatch.setattr(pairing, "provision", submit)
     monkeypatch.setattr(protocol, "validate", check)
     try:
@@ -190,6 +227,9 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
         retry = await cfg.flow.async_configure(fid)
         assert retry["errors"] == {"base": "pair_timeout"}
         assert saved[0] != saved[1]
+        assert check.await_count == 2
+        assert not cfg.async_entries(DOMAIN)
+        check.reset_mock()
         cfg.flow.async_abort(fid)
         flow = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=info)
         fid = flow["flow_id"]
@@ -216,6 +256,7 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
         reauth = await cfg.flow.async_init(
             DOMAIN, context={"source": "reauth", "entry_id": entry.entry_id}, data=dict(entry.data)
         )
+        fid = reauth["flow_id"]
         assert reauth["step_id"] == "pair_again"
         assert reauth["data_schema"]({}) == {"confirm": False}
         await cfg.flow.async_configure(reauth["flow_id"], {"confirm": True})

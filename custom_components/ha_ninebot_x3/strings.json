@@ -68,12 +68,14 @@
       "not_seen": "Home Assistant cannot see this address. Check the address and retry closer to an adapter or proxy.",
       "no_route": "Address detected without a connection path. Check active GATT support on the proxy or USB adapter range.",
       "consent_required": "Confirm new pairing to continue.",
-      "pair_timeout": "Confirmation timed out. Start a new attempt and watch the scooter display.",
+      "pair_timeout": "Home Assistant received no confirmation and could not verify the new password on reconnect. Disconnect other Bluetooth apps, stay close to the adapter or proxy and try again.",
       "pair_rejected": "The scooter declined pairing or login. Disconnect other apps and check the model.",
       "pair_storage": "Could not save the local recovery password. Check disk space and write permissions.",
       "pair_wrong_device": "Serial number mismatch. No password was set. Check the selected device.",
       "pair_failed": "Connection or measurement failed. Check Bluetooth range and start a new pairing attempt.",
-      "whole_seconds": "Enter whole seconds."
+      "whole_seconds": "Enter whole seconds.",
+      "pair_verify_failed": "The scooter confirmed pairing, but the Bluetooth connection for verification failed. Check signal range and available proxy connections.",
+      "pair_no_reading": "Login succeeded, but Home Assistant could not verify the serial number and a reading. Check the scooter model and Bluetooth connection."
     },
     "abort": {
       "already_configured": "Scooter already configured.",
@@ -83,7 +85,9 @@
       "already_in_progress": "Setup already in progress."
     },
     "progress": {
-      "press_button": "**Scooter · {suffix}** — When the scooter display prompts you, press the button once to approve pairing within 60 seconds. Keep the scooter on and this dialog open while Home Assistant reconnects and checks a reading."
+      "press_button": "**Scooter · {suffix}** — Home Assistant is connecting. Press the button **once** when the scooter display prompts you. Keep the scooter on and this dialog open. Confirmation can take up to 60 seconds.",
+      "verify": "**Scooter · {suffix}** — Pairing confirmed. Home Assistant is reconnecting and checking a reading. No further button press is needed.",
+      "verify_missing": "**Scooter · {suffix}** — No confirmation received. Home Assistant is checking whether the scooter saved the new password. Keep the scooter on and leave the button alone."
     }
   },
   "options": {

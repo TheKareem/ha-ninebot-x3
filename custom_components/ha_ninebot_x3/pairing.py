@@ -7,6 +7,7 @@ import hashlib
 import logging
 import secrets
 from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 
 import scootscoot as sc
 from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
@@ -19,7 +20,14 @@ from scootscoot.transport import BleTransport, select_transport
 from .const import DOMAIN
 
 CONFIRM_SECONDS = 60
-POLL_SECONDS = 2.0
+
+
+@dataclass(frozen=True)
+class PairingResult:
+    """Only a successful read on a new session can verify this candidate."""
+
+    key: bytes = field(repr=False)
+    confirmed: bool
 
 
 class WrongScooter(Exception):
@@ -92,24 +100,21 @@ def _reply(crypto, raw, board, command):
 
 
 async def _confirm(channel, crypto, board, sync, key):
-    """One password per attempt. Poll only while awaiting physical approval."""
+    """Send once. The scooter can notify us asynchronously after a button press."""
     request = build_frame(board, CMD_SET_PWD, 0, key, sync2=sync)
+    await channel.send(crypto.encrypt(request))
     try:
         async with asyncio.timeout(CONFIRM_SECONDS):
             while True:
-                await channel.send(crypto.encrypt(request))
-                try:
-                    raw = await channel.recv(POLL_SECONDS)
-                except TimeoutError:
-                    continue
+                raw = await channel.recv(CONFIRM_SECONDS)
                 reply = _reply(crypto, raw, board, CMD_SET_PWD)
                 if reply.index == 1:
-                    return
+                    return True
                 if reply.index != 0:
                     raise sc.AuthenticationFailed("Pairing declined")
-                await asyncio.sleep(POLL_SECONDS)
-    except TimeoutError as exc:
-        raise sc.PairingTimeout("No confirmation from the scooter") from exc
+                # Pending notifications never extend the original deadline.
+    except TimeoutError:
+        return False
 
 
 async def negotiate(channel, name, model, generation, save_key):
@@ -132,12 +137,20 @@ async def negotiate(channel, name, model, generation, save_key):
     crypto.start_sn()
     crypto.set_key(name.encode(), auth)
     key = await save_key()
-    await _confirm(channel, crypto, board, sync, key)
+    if not await _confirm(channel, crypto, board, sync, key):
+        # A missing notification tells us nothing about whether the key was stored.
+        # Close this link before attempting a normal read-only session.
+        return PairingResult(key, confirmed=False)
     crypto.set_key(key, auth)
     await channel.send(crypto.encrypt(build_frame(board, CMD_AUTH, 0, serial, sync2=sync)))
-    if _reply(crypto, await channel.recv(5), board, CMD_AUTH).index != 1:
+    try:
+        raw = await channel.recv(5)
+    except TimeoutError:
+        # SET_PWD was acknowledged. The independent login still has to succeed.
+        return PairingResult(key, confirmed=True)
+    if _reply(crypto, raw, board, CMD_AUTH).index != 1:
         raise sc.AuthenticationFailed("Pairing login failed")
-    return key
+    return PairingResult(key, confirmed=True)
 
 
 async def provision(hass, device, name, model, generation):
