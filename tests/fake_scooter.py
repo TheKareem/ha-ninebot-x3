@@ -39,6 +39,7 @@ class FakeScooter:
         self.board = board
         self.on_password = "confirm"
         self.on_login = None
+        self.stale_services = None  # None, "once" (until the cache is cleared) or "always"
         self.notify_size = 20
         self.whole_frames = False
         self.ignored_requests = 0
@@ -68,12 +69,20 @@ class FakeLink:
         self.crypto = NbCrypto(ecb_input=self.suite.ecb_input)
         self.crypto.set_key(scooter.serial, self.suite.initial_key2)
         self._services = Services(scooter)
+        self.stale = scooter.stale_services is not None
+        self.cleared = False
 
     @property
     def services(self):
         if not self.is_connected:  # Bleak forgets the services with the link.
             raise BleakError("Service Discovery has not been performed yet")
-        return self._services
+        return [] if self.stale else self._services
+
+    async def clear_cache(self):
+        self.cleared = True
+        if self.scooter.stale_services == "once":
+            self.scooter.stale_services = None
+        return True
 
     async def start_notify(self, uuid, callback):
         if uuid == NINEBOT_CUSTOM.notify:

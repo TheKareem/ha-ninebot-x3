@@ -19,7 +19,7 @@ from scootscoot.profiles.types import NINEBOT_CUSTOM, NORDIC_UART
 from scootscoot.transport import BleTransport, select_transport
 
 from .const import DOMAIN
-from .link import tune
+from .link import connect_with_services, tune
 from .pairing_log import PairingTrace
 
 CONFIRM_SECONDS = 60
@@ -87,14 +87,17 @@ async def pairing_link(device, profile, *, trace: PairingTrace | None = None):
         if monitoring:
             trace.disconnected()
 
+    async def connect():
+        return await establish_connection(
+            BleakClientWithServiceCache,
+            device,
+            "Ninebot X3 pairing",
+            timeout=18,
+            disconnected_callback=on_disconnect,
+        )
+
     trace.step("connect")
-    client = await establish_connection(
-        BleakClientWithServiceCache,
-        device,
-        "Ninebot X3 pairing",
-        timeout=18,
-        disconnected_callback=on_disconnect,
-    )
+    client = await connect_with_services(connect, profile, trace)
     monitoring = True
     try:
         # Backends can supply arbitrary labels. Only record recognized categories.

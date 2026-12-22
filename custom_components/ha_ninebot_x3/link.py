@@ -1,13 +1,45 @@
 """Adjust and observe scootscoot's BLE link. Never record frame contents."""
 
+import asyncio
+
 import scootscoot as sc
 from bleak.exc import BleakError
 from scootscoot.framing import CMD_PRE_COMM, FrameAssembler, parse_frame
 from scootscoot.handshake import PRE_COMM_ATTEMPTS
+from scootscoot.transport import available_characteristics, select_transport
 
 from .pairing_log import PairingTrace
 
 DEFAULT_WRITE = 20
+REDISCOVERY_SECONDS = 3
+
+
+async def connect_with_services(connect, profile, trace: PairingTrace | None = None):
+    """Connect, and look up the services once more if the scooter's UART is missing.
+
+    Bleak and BlueZ keep service lists between connections, and a kept list can be
+    incomplete. Nothing has been sent to the scooter at this point.
+    """
+    client = await connect()
+    try:
+        select_transport(client, profile.transports)
+        return client
+    except sc.ServiceNotFound:
+        if trace:
+            trace.incomplete(len(available_characteristics(client)))
+            trace.step("refresh_services")
+        try:
+            await client.clear_cache()
+        finally:
+            await client.disconnect()
+    except BaseException:
+        await client.disconnect()
+        raise
+    # On Linux, clearing the list also removes the device until it advertises again.
+    await asyncio.sleep(REDISCOVERY_SECONDS)
+    if trace:
+        trace.step("connect_again")
+    return await connect()
 
 
 def write_limit(client, gatt, received=0):
@@ -90,7 +122,7 @@ class Scooter(sc.Scooter):
     async def _establish(self):
         if self._trace:
             self._trace.step("login_connect")
-        client = await super()._establish()
+        client = await connect_with_services(super()._establish, self._profile, self._trace)
         if self._trace:
             self._trace.step("login_subscribe")
         return client
