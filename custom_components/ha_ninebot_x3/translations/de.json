@@ -5,33 +5,23 @@
     "step": {
       "user": {
         "title": "Ninebot X3 auswählen",
-        "description": "Wähle die letzten vier Zeichen deiner Seriennummer oder vergleiche die Adresse mit dem Bluetooth-Monitor. Ein Fragezeichen kennzeichnet einen unbestätigten Treffer. BLE UART kann auch ein anderes Gerät sein. Fehlt dein Scooter, wähle die manuelle Eingabe oder „Erneut suchen“.",
+        "description": "Wähle die letzten vier Zeichen deiner Seriennummer oder vergleiche die Adresse mit dem Bluetooth-Monitor. Ein Fragezeichen kennzeichnet ein unbekanntes Modell. Fehlt dein Scooter, wähle „Erneut suchen“.",
         "data": {
           "address": "Fahrzeug"
         }
       },
       "empty": {
         "title": "Kein neuer Scooter gefunden",
-        "description": "Verbindungsfähige Adapter und Proxys {scanners} · BLE-Geräte im Speicher {devices} · mögliche Treffer ohne Verbindungsweg {passive}. Schalte den Scooter ein, trenne andere Apps und suche in der Nähe des Adapters erneut. Bereits eingerichtete Scooter sind ausgeblendet.",
+        "description": "Verbindungsfähige Adapter und Proxys {scanners} · BLE-Geräte im Speicher {devices} · mögliche Treffer ohne Namen oder Verbindungsweg {incomplete}. Schalte den Scooter ein, trenne andere Apps und suche in der Nähe des Adapters erneut. Bereits eingerichtete Scooter sind ausgeblendet.",
         "menu_options": {
-          "rescan": "Erneut suchen",
-          "manual": "Adresse und Seriennummer eingeben"
+          "rescan": "Erneut suchen"
         }
       },
       "scan_failed": {
         "title": "Bluetooth-Suche unterbrochen",
-        "description": "Verbindungsfähige Adapter und Proxys {scanners} · BLE-Geräte im Speicher {devices} · mögliche Treffer ohne Verbindungsweg {passive}. Schalte den Scooter ein, trenne andere Apps und suche in der Nähe des Adapters erneut. Bereits eingerichtete Scooter sind ausgeblendet.",
+        "description": "Verbindungsfähige Adapter und Proxys {scanners} · BLE-Geräte im Speicher {devices} · mögliche Treffer ohne Namen oder Verbindungsweg {incomplete}. Schalte den Scooter ein, trenne andere Apps und suche in der Nähe des Adapters erneut. Bereits eingerichtete Scooter sind ausgeblendet.",
         "menu_options": {
-          "rescan": "Erneut suchen",
-          "manual": "Adresse und Seriennummer eingeben"
-        }
-      },
-      "manual": {
-        "title": "Adresse und Seriennummer eingeben",
-        "description": "Verwende die Bluetooth-Adresse aus Home Assistant → Einstellungen → Bluetooth → Advertisements und die vollständige Seriennummer vom Typenschild (BLE-Name). Die macOS-UUID funktioniert hier nicht. Prüfe die Adresse vor dem Fortfahren. Bei fehlendem Empfang kannst du die Eingabe erneut bestätigen.",
-        "data": {
-          "address": "BLE-Adresse (AA:BB:CC:DD:EE:FF)",
-          "serial": "Seriennummer (BLE-Name)"
+          "rescan": "Erneut suchen"
         }
       },
       "model": {
@@ -62,11 +52,6 @@
     "error": {
       "busy": "Der Scooter ist belegt. Trenne die anderen Bluetooth-Apps.",
       "unavailable": "Kein erreichbarer aktiver Adapter oder Proxy.",
-      "bad_address": "Gib die sechs Byte der Bluetooth-Adresse getrennt durch Doppelpunkte ein.",
-      "bad_serial": "Erwartet werden 12 bis 14 Buchstaben oder Ziffern.",
-      "wrong_device": "Der empfangene BLE-Name passt nicht zur Seriennummer. Prüfe die Adresse.",
-      "not_seen": "Home Assistant empfängt diese Adresse nicht. Prüfe die Adresse und suche näher am Adapter oder Proxy erneut.",
-      "no_route": "Adresse empfangen, aber kein Verbindungsweg. Prüfe aktive GATT-Verbindungen am Proxy oder die Reichweite des USB-Adapters.",
       "consent_required": "Bestätige die neue Kopplung, um fortzufahren.",
       "pair_reconnect_protocol": "Home Assistant hat keine Kopplungsbestätigung empfangen. Die neue Verbindung kam zustande, aber die Antwort des Scooters bei der Anmeldung war unerwartet oder ungültig. Ob das neue Passwort gespeichert wurde, ist unbekannt. Der Protokolleintrag „Pairing attempt“ nennt den fehlgeschlagenen Schritt.",
       "pair_reconnect_rejected": "Home Assistant hat keine Kopplungsbestätigung empfangen, und der Scooter hat das neue Passwort beim Wiederverbinden abgelehnt. Trenne andere Bluetooth-Apps und starte eine neue Kopplung.",
@@ -123,8 +108,7 @@
     },
     "scooter": {
       "options": {
-        "rescan": "Erneut suchen",
-        "manual": "Adresse und Seriennummer eingeben"
+        "rescan": "Erneut suchen"
       }
     }
   },

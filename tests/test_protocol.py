@@ -191,7 +191,7 @@ async def test_e3_only_reads_bms():
     assert data.fast["bms1_rbmssoc"] == 95
 
 
-def test_unrecognized_serial_needs_manual_selection_and_ble_hints():
+def test_unrecognized_serial_needs_ble_hints():
     from types import SimpleNamespace
 
     from custom_components.ha_ninebot_x3.discovery import inspect_advertisements
