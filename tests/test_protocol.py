@@ -120,8 +120,8 @@ def test_translations_and_metadata():
     assert (ROOT / "brand" / "icon.png").is_file()
     hacs = json.loads((ROOT.parents[1] / "hacs.json").read_text())
     assert manifest["name"] == hacs["name"] == "ha-ninebot-x3"
-    # Keep the integration at 1.0 until the maintainer requests a version change.
-    assert manifest["version"] == "1.0.0"
+    # Keep this version until the maintainer requests a version change.
+    assert manifest["version"] == "1.0.1"
     assert {item["local_name"] for item in manifest["bluetooth"] if "local_name" in item} == {
         p + "*" for p in PREFIXES
     }
