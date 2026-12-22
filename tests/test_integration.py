@@ -93,10 +93,11 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         assert reject["reason"] == "not_supported"
         manual = await cfg.flow.async_init(DOMAIN, context={"source": "user"})
         assert manual["type"] == "menu" and manual["step_id"] == "empty"
+        assert manual["menu_options"] == ["rescan"]
         retry = {"next_step_id": "rescan"}
         scan.side_effect = TimeoutError
         failed = await cfg.flow.async_configure(manual["flow_id"], retry.copy())
-        assert failed["step_id"] == "scan_failed"
+        assert failed["step_id"] == "scan_failed" and failed["menu_options"] == ["rescan"]
         scan.side_effect = None
         again = await cfg.flow.async_configure(manual["flow_id"], retry.copy())
         assert again["step_id"] == "empty" and again["flow_id"] == manual["flow_id"]
@@ -122,36 +123,13 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         )
         sightings.return_value = [unnamed]
         latest.return_value = unnamed
+        # Without a name there is nothing to pair with, so only another search is offered.
         partial = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=unnamed)
-        assert partial["step_id"] == "manual"
-        assert partial["data_schema"]({})["address"] == ADDRESS
-        cfg.flow.async_abort(partial["flow_id"])
-        unnamed.service_uuids = []
+        assert partial["type"] == "abort" and partial["reason"] == "not_supported"
         partial = await cfg.flow.async_init(DOMAIN, context={"source": "user"})
-        assert partial["step_id"] == "user"
-        typed = await cfg.flow.async_configure(partial["flow_id"], {"address": ADDRESS})
-        assert typed["step_id"] == "manual"
-        fid = typed["flow_id"]
-        bad = await cfg.flow.async_configure(fid, {"address": "macos-uuid", "serial": "short"})
-        assert bad["errors"] == {"address": "bad_address", "serial": "bad_serial"}
-        form = {"address": ADDRESS.lower(), "serial": SERIAL.lower()}
-        latest.return_value = None
-        missing = await cfg.flow.async_configure(fid, form.copy())
-        assert missing["errors"] == {"base": "not_seen"}
-        latest.side_effect = lambda h, a, connectable: None if connectable else blocked
-        passive = await cfg.flow.async_configure(fid, form.copy())
-        assert passive["errors"] == {"base": "no_route"}
-        latest.side_effect = None
-        latest.return_value = info
-        wrong = await cfg.flow.async_configure(fid, {**form, "serial": SERIAL[:-1] + "2"})
-        assert wrong["errors"] == {"serial": "wrong_device"}
-        latest.return_value = unnamed
-        creds = await cfg.flow.async_configure(fid, form.copy())
-        assert (
-            creds["step_id"] == "pair_guide"
-            and creds["description_placeholders"]["model"] == "Segway GT3 D"
-        )
-        cfg.flow.async_abort(fid)
+        assert partial["step_id"] == "empty" and partial["menu_options"] == ["rescan"]
+        assert partial["description_placeholders"]["incomplete"] == "1"
+        cfg.flow.async_abort(partial["flow_id"])
         # Another scanner heard the local name in the scan response.
         paths.return_value = [
             SimpleNamespace(
@@ -169,21 +147,27 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         assert empty["description_placeholders"] == {
             "scanners": "2",
             "devices": "1",
-            "passive": "1",
+            "incomplete": "1",
         }
-        typed = await cfg.flow.async_configure(empty["flow_id"], {"next_step_id": "manual"})
-        assert typed["step_id"] == "manual"
-        latest.return_value = unnamed
-        model_step = await cfg.flow.async_configure(
-            typed["flow_id"], {"address": ADDRESS, "serial": "1XYZG1234A1234"}
+        cfg.flow.async_abort(empty["flow_id"])
+        # A complete but unknown name still leads to the model choice.
+        unknown = SimpleNamespace(**(vars(unnamed) | {"name": "1XYZG1234A1234"}))
+        sightings.side_effect = None
+        sightings.return_value = [unknown]
+        latest.return_value = unknown
+        found = await cfg.flow.async_init(DOMAIN, context={"source": "user"})
+        options = found["data_schema"].schema["address"].config["options"]
+        assert [o["value"] for o in options] == [ADDRESS, "rescan"]
+        cfg.flow.async_abort(found["flow_id"])
+        model_step = await cfg.flow.async_init(
+            DOMAIN, context={"source": "bluetooth"}, data=unknown
         )
         assert model_step["step_id"] == "model"
         assert set(model_step["data_schema"]({"profile": "x3"})) == {"profile"}
-        guide = await cfg.flow.async_configure(typed["flow_id"], {"profile": "x3"})
+        guide = await cfg.flow.async_configure(model_step["flow_id"], {"profile": "x3"})
         assert guide["step_id"] == "pair_guide"
         assert guide["data_schema"]({})["parked_seconds"] == 600
-        cfg.flow.async_abort(typed["flow_id"])
-        sightings.side_effect = None
+        cfg.flow.async_abort(model_step["flow_id"])
         sightings.return_value = [info]
         latest.return_value = info
         flow = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=info)

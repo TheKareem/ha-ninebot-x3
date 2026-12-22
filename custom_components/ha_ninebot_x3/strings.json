@@ -5,33 +5,23 @@
     "step": {
       "user": {
         "title": "Choose a Ninebot X3",
-        "description": "Check the last four serial characters or compare the address with the Bluetooth monitor. A question mark indicates an unconfirmed match. BLE UART may be another device. If missing, use manual entry or search again.",
+        "description": "Check the last four serial characters or compare the address with the Bluetooth monitor. A question mark indicates an unknown model. If your scooter is missing, search again.",
         "data": {
           "address": "Vehicle"
         }
       },
       "empty": {
         "title": "No new scooter found",
-        "description": "Connectable adapters and proxies {scanners} · cached BLE devices {devices} · possible matches without a connection path {passive}. Turn the scooter on, disconnect other apps and search again near the adapter. Configured scooters are hidden.",
+        "description": "Connectable adapters and proxies {scanners} · cached BLE devices {devices} · possible matches without a name or connection path {incomplete}. Turn the scooter on, disconnect other apps and search again near the adapter. Configured scooters are hidden.",
         "menu_options": {
-          "rescan": "Search again",
-          "manual": "Enter address and serial number"
+          "rescan": "Search again"
         }
       },
       "scan_failed": {
         "title": "Bluetooth scan interrupted",
-        "description": "Connectable adapters and proxies {scanners} · cached BLE devices {devices} · possible matches without a connection path {passive}. Turn the scooter on, disconnect other apps and search again near the adapter. Configured scooters are hidden.",
+        "description": "Connectable adapters and proxies {scanners} · cached BLE devices {devices} · possible matches without a name or connection path {incomplete}. Turn the scooter on, disconnect other apps and search again near the adapter. Configured scooters are hidden.",
         "menu_options": {
-          "rescan": "Search again",
-          "manual": "Enter address and serial number"
-        }
-      },
-      "manual": {
-        "title": "Enter address and serial number",
-        "description": "Use the Bluetooth address from Home Assistant → Settings → Bluetooth → Advertisements and the full serial number from the scooter label (BLE name). A macOS UUID cannot be used. Verify the address before continuing. Submit again to retry if the scooter is out of range.",
-        "data": {
-          "address": "BLE address (AA:BB:CC:DD:EE:FF)",
-          "serial": "Serial number (BLE name)"
+          "rescan": "Search again"
         }
       },
       "model": {
@@ -62,11 +52,6 @@
     "error": {
       "busy": "Scooter busy. Disconnect other Bluetooth apps.",
       "unavailable": "No active adapter or proxy in range.",
-      "bad_address": "Enter the six bytes of the Bluetooth address separated by colons.",
-      "bad_serial": "Enter 12 to 14 letters or digits.",
-      "wrong_device": "The advertised name does not match the serial number. Check the address.",
-      "not_seen": "Home Assistant cannot see this address. Check the address and retry closer to an adapter or proxy.",
-      "no_route": "Address detected without a connection path. Check active GATT support on the proxy or USB adapter range.",
       "consent_required": "Confirm new pairing to continue.",
       "pair_reconnect_protocol": "Home Assistant received no pairing confirmation. It reconnected, but the scooter's login reply was unexpected or failed validation. Whether the new password was stored is unknown. The log entry \"Pairing attempt\" names the failed step.",
       "pair_reconnect_rejected": "Home Assistant received no pairing confirmation, and the scooter rejected the new password on reconnect. Disconnect other Bluetooth apps and start a new pairing attempt.",
@@ -123,8 +108,7 @@
     },
     "scooter": {
       "options": {
-        "rescan": "Search again",
-        "manual": "Enter address and serial number"
+        "rescan": "Search again"
       }
     }
   },

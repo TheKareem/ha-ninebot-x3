@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import re
 
 import probatio as vol
 from bleak.exc import BleakError
@@ -17,12 +16,10 @@ from .const import DOMAIN
 from .discovery import sighting
 from .pairing_flow import PairingFlow
 from .polling import interval_errors, intervals, polling_fields, polling_options
-from .profiles import MODELS, SERIAL, entry_model, identify
+from .profiles import MODELS, entry_model, identify
 
 RESCAN = "rescan"
-MANUAL = "manual"
 SCAN_SECONDS = 12
-MAC = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}")
 
 
 def label(name):
@@ -43,16 +40,8 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="not_supported")
         seen = sighting(self.hass, discovery_info)
         name = seen.name
-        if not identify(name) and seen.strong_hint:
-            address = discovery_info.address
-            self._async_abort_entries_match({CONF_ADDRESS: address})
-            self._manual_address = address
-            self.context["title_placeholders"] = {"name": f"Ninebot X3? · {address[-5:]}"}
-            if self._async_in_progress(match_context={"address": address}):
-                return self.async_abort(reason="already_in_progress")
-            self.context["address"] = address
-            return await self.async_step_manual()
-        if not identify(name):
+        # HA reports the device again once a scan response delivers the missing name.
+        if not name or not (identify(name) or seen.strong_hint):
             return self.async_abort(reason="not_supported")
         self.context["title_placeholders"] = {"name": label(name)}
         return await self._select(name, discovery_info.address)
@@ -64,23 +53,20 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured(updates=None if manual else {CONF_ADDRESS: address})
         return await self.async_step_model()
 
+    def _occupied(self):
+        return {e.data.get(CONF_ADDRESS) for e in self._async_current_entries(include_ignore=False)}
+
     def _available(self):
+        """Only scooters with a complete name can be paired."""
         configured = self._async_current_ids(include_ignore=False)
+        occupied = self._occupied()
         found = {}
-        self._hints = {}
-        occupied = {
-            e.data.get(CONF_ADDRESS) for e in self._async_current_entries(include_ignore=False)
-        }
         for info in bluetooth.async_discovered_service_info(self.hass, connectable=True):
             if info.address in occupied:
                 continue
-            seen = sighting(self.hass, info)
-            if seen.name and seen.name not in configured:
-                found[info.address] = seen.name
-            elif not seen.name and seen.hint:
-                kind = "Ninebot X3?" if seen.vendor or seen.prefix else "BLE UART?"
-                self._hints[info.address] = f"{kind} · {info.address} ({info.rssi} dBm)"
-                found[info.address] = None
+            name = sighting(self.hass, info).name
+            if name and name not in configured:
+                found[info.address] = name
         return found
 
     def _search_menu(self, step):
@@ -88,16 +74,21 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
             i.address for i in bluetooth.async_discovered_service_info(self.hass, connectable=True)
         }
         all_seen = list(bluetooth.async_discovered_service_info(self.hass, connectable=False))
-        passive = sum(
-            1 for info in all_seen if info.address not in paths and sighting(self.hass, info).hint
-        )
+        occupied = self._occupied()
+        incomplete = 0
+        for info in all_seen:
+            if info.address in occupied:
+                continue
+            seen = sighting(self.hass, info)
+            if seen.hint and (info.address not in paths or not seen.name):
+                incomplete += 1
         return self.async_show_menu(
             step_id=step,
-            menu_options=[RESCAN, MANUAL],
+            menu_options=[RESCAN],
             description_placeholders={
                 "scanners": str(bluetooth.async_scanner_count(self.hass, connectable=True)),
                 "devices": str(len(all_seen)),
-                "passive": str(passive),
+                "incomplete": str(incomplete),
             },
         )
 
@@ -106,50 +97,6 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
 
     async def async_step_scan_failed(self, user_input=None):
         return self._search_menu("scan_failed")
-
-    async def async_step_manual(self, user_input=None):
-        """Use only the selected HA address. Never probe nearby unknown devices."""
-        errors = {}
-        address = getattr(self, "_manual_address", "")
-        name = ""
-        if user_input is not None:
-            address = user_input[CONF_ADDRESS].strip().upper().replace("-", ":")
-            name = user_input["serial"].strip().upper()
-            if not MAC.fullmatch(address):
-                errors[CONF_ADDRESS] = "bad_address"
-            if not SERIAL.fullmatch(name):
-                errors["serial"] = "bad_serial"
-            if not errors:
-                info = bluetooth.async_last_service_info(self.hass, address, connectable=True)
-                if info is None:
-                    try:
-                        async with asyncio.timeout(18):
-                            await bluetooth.async_request_active_scan(
-                                self.hass, duration=SCAN_SECONDS
-                            )
-                    except BleakError, TimeoutError, OSError:
-                        pass
-                    info = bluetooth.async_last_service_info(self.hass, address, connectable=True)
-                if info is None:
-                    heard = bluetooth.async_last_service_info(self.hass, address, connectable=False)
-                    errors["base"] = "no_route" if heard else "not_seen"
-                else:
-                    detected = sighting(self.hass, info).name
-                    if detected and identify(detected) and not name.startswith(detected):
-                        errors["serial"] = "wrong_device"
-                    else:
-                        self._async_abort_entries_match({CONF_ADDRESS: address})
-                        return await self._select(name, address, manual=True)
-        return self.async_show_form(
-            step_id="manual",
-            errors=errors,
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_ADDRESS, default=address): str,
-                    vol.Required("serial", default=name): str,
-                }
-            ),
-        )
 
     async def async_step_rescan(self, user_input=None):
         """Keep the same flow alive even when successive searches find nothing."""
@@ -168,14 +115,11 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
             address = user_input[CONF_ADDRESS]
             if address == RESCAN:
                 return await self.async_step_rescan()
-            if address == MANUAL or address in self._hints:
-                self._manual_address = "" if address == MANUAL else address
-                return await self.async_step_manual()
             if address not in self._devices:
                 return await self._show_devices(self._available())
             return await self._select(self._devices[address], address, manual=True)
         devices = self._available()
-        if not any(devices.values()):
+        if not devices:
             return await self.async_step_rescan()
         return await self._show_devices(devices)
 
@@ -184,12 +128,9 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
         if not devices:
             return await self.async_step_empty()
         options = [
-            selector.SelectOptionDict(
-                value=addr, label=f"{label(name)} ({addr})" if name else self._hints[addr]
-            )
+            selector.SelectOptionDict(value=addr, label=f"{label(name)} ({addr})")
             for addr, name in devices.items()
         ]
-        options.append(selector.SelectOptionDict(value=MANUAL, label="manual"))
         options.append(selector.SelectOptionDict(value=RESCAN, label="rescan"))
         return self.async_show_form(
             step_id="user",
