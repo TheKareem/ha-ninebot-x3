@@ -19,6 +19,7 @@ from scootscoot.profiles.types import NINEBOT_CUSTOM, NORDIC_UART
 from scootscoot.transport import BleTransport, select_transport
 
 from .const import DOMAIN
+from .link import tune
 from .pairing_log import PairingTrace
 
 CONFIRM_SECONDS = 60
@@ -105,6 +106,7 @@ async def pairing_link(device, profile, *, trace: PairingTrace | None = None):
         elif service == NINEBOT_CUSTOM:
             trace.step("ninebot_custom")
         channel = BleTransport(client, service)
+        tune(channel, client, service, trace)
         trace.step("subscribe")
         await channel.start()
         try:
@@ -122,14 +124,15 @@ async def pairing_link(device, profile, *, trace: PairingTrace | None = None):
 
 def _reply(crypto, raw, board, command):
     plain, status = crypto.decrypt(raw)
-    frame = parse_frame(plain) if status == CryptoStatus.OK else None
-    if (
-        frame is None
-        or frame.cmd != command
-        or frame.board_id != board
-        or len(frame.data) != frame.length
-    ):
-        raise sc.ProtocolError("Invalid pairing response")
+    if status != CryptoStatus.OK:
+        raise sc.ProtocolError("validation_failed")
+    frame = parse_frame(plain)
+    if frame is None or frame.board_id != board:
+        raise sc.ProtocolError("malformed_reply")
+    if frame.cmd != command:
+        raise sc.ProtocolError("unexpected_command")
+    if len(frame.data) != frame.length:
+        raise sc.ProtocolError("incomplete_reply")
     return frame
 
 
@@ -138,7 +141,7 @@ async def _confirm(channel, crypto, board, sync, key, trace):
     request = build_frame(board, CMD_SET_PWD, 0, key, sync2=sync)
     trace.step("set_pwd_send")
     await channel.send(crypto.encrypt(request))
-    trace.step("button_wait")
+    trace.step("button_wait", listen=True)
     try:
         async with asyncio.timeout(CONFIRM_SECONDS):
             while True:
@@ -146,14 +149,17 @@ async def _confirm(channel, crypto, board, sync, key, trace):
                 reply = _reply(crypto, raw, board, CMD_SET_PWD)
                 if reply.index == 1:
                     trace.step("button_confirmed")
+                    trace.confirmation = "received"
                     return True
                 if reply.index != 0:
                     trace.step("button_rejected")
+                    trace.confirmation = "rejected"
                     raise sc.AuthenticationFailed("Pairing declined")
                 # Pending notifications never extend the original deadline.
                 trace.waiting()
     except TimeoutError:
         trace.step("button_timeout")
+        trace.confirmation = "missing"
         return False
 
 
@@ -169,13 +175,15 @@ async def negotiate(
     hello = crypto.encrypt(build_frame(board, CMD_PRE_COMM, 0, sync2=suite.sync2))
     trace.step("pre_comm_send")
     await channel.send(hello)
-    trace.step("pre_comm_wait")
+    trace.step("pre_comm_wait", listen=True)
     raw = await channel.recv(8)
     trace.step("pre_comm_check")
     if raw == hello:
         raise sc.VehicleBusy("Pairing request echoed")
     hello_reply = _reply(crypto, raw, board, CMD_PRE_COMM)
     trace.step("identity_check")
+    # Pairing continues either way. A previously paired GT3 D can still ask for its button.
+    trace.stored("pairing", hello_reply.index != 0)
     auth, serial = hello_reply.data[:16], hello_reply.data[16:30]
     if len(serial) != 14 or serial.rstrip(b"\0 ") != name.encode():
         raise WrongScooter
@@ -192,7 +200,7 @@ async def negotiate(
     crypto.set_key(key, auth)
     trace.step("auth_send")
     await channel.send(crypto.encrypt(build_frame(board, CMD_AUTH, 0, serial, sync2=sync)))
-    trace.step("auth_wait")
+    trace.step("auth_wait", listen=True)
     try:
         raw = await channel.recv(5)
     except TimeoutError:

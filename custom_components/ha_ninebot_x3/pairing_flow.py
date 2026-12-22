@@ -15,6 +15,8 @@ from .const import DOMAIN
 from .pairing_log import PairingTrace
 from .polling import interval_errors, intervals, polling_fields, polling_options
 
+RECONNECT_DELAY = 2
+
 
 class PairingFlow:
     """Shared by initial setup, reauthentication and reconfiguration."""
@@ -144,13 +146,21 @@ class PairingFlow:
             return "pair_storage"
         if isinstance(exc, sc.VehicleBusy):
             return "busy"
+        rejected = isinstance(exc, (sc.AuthenticationFailed, sc.PairingRequired))
+        # Report what failed on the new connection. The missing confirmation is context.
+        if self._pair_action == "verify_missing":
+            if isinstance(exc, protocol.NoMeasurements):
+                return "pair_reconnect_no_reading"
+            if isinstance(exc, sc.ProtocolError):
+                return "pair_reconnect_protocol"
+            return "pair_reconnect_rejected" if rejected else "pair_reconnect_failed"
         if isinstance(exc, protocol.NoMeasurements):
             return "pair_no_reading"
-        if self._pair_action == "verify_missing":
-            return "pair_timeout"
-        if isinstance(exc, (sc.AuthenticationFailed, sc.PairingRequired)):
+        if rejected:
             return "pair_rejected"
         if self._pair_action == "verify":
+            if isinstance(exc, sc.ProtocolError):
+                return "pair_verify_protocol"
             return "pair_verify_failed"
         return "pair_failed"
 
@@ -168,7 +178,7 @@ class PairingFlow:
         await self.hass.config_entries.flow.async_configure(self.flow_id)
         # A proxy can briefly lose the route while the scooter resumes advertising.
         trace.step("reconnect_delay")
-        await asyncio.sleep(2)
+        await asyncio.sleep(RECONNECT_DELAY)
         trace.step("reconnect_route")
         for attempt in range(11):
             if attempt:

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import scootscoot as sc
 
+from .link import Scooter
 from .pairing_log import PairingTrace
 from .profiles import GT3_D, SERIAL, identify
 from .registers import SECOND, decode, derived, unpack
@@ -24,17 +25,18 @@ class Snapshot:
     secondary: bool | None
 
 
-def client(device, name, key, model=None, generation=None):
+def client(device, name, key, model=None, generation=None, *, trace=None):
     model = model or identify(name)
     if not model or not SERIAL.fullmatch(name):
         raise ValueError("Invalid vehicle name")
-    return sc.Scooter(
+    return Scooter(
         device,
         model.transport(generation or model.generation),
         sc.Credentials(password=key),
         device_name=name,
         connect_timeout=18,
         read_timeout=2,
+        trace=trace,
     )
 
 
@@ -44,7 +46,7 @@ async def validate(
     """Prove this credential with a genuine telemetry response. No registration."""
     trace = trace or PairingTrace()
     async with asyncio.timeout(45):
-        async with client(device, name, key, model, generation).session() as session:
+        async with client(device, name, key, model, generation, trace=trace).session() as session:
             trace.step("verify_identity")
             ensure_target(session, name)
             for board, field, index, size in model.basic:

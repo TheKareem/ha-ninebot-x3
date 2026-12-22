@@ -1,7 +1,9 @@
 """Exercise the owner's guided setup without access to any real adapter."""
 
 import asyncio
+import inspect
 import logging
+import re
 import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -16,9 +18,10 @@ from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
 from scootscoot.crypto import CryptoStatus, NbCrypto
 from scootscoot.framing import BT_ID, CMD_AUTH, CMD_PRE_COMM, CMD_SET_PWD, SYNC1
+from scootscoot.handshake import Handshake
 from test_integration import ADDRESS, RADIO, SERIAL
 
-from custom_components.ha_ninebot_x3 import pairing, pairing_log, protocol
+from custom_components.ha_ninebot_x3 import link, pairing, pairing_log, protocol
 from custom_components.ha_ninebot_x3.const import DOMAIN
 from custom_components.ha_ninebot_x3.profiles import GT3_D, MODELS
 
@@ -116,7 +119,7 @@ async def test_missing_ack_closes_link_without_reissuing(monkeypatch, pending, c
     trace = pairing_log.PairingTrace()
     result = await pairing.negotiate(channel, SERIAL, GT3_D, "gen2", save, trace=trace)
     trace.step("reconnect_login")
-    trace.finish("pair_timeout", sc.HandshakeFailed(KEY.hex()))
+    trace.finish("pair_reconnect_failed", sc.HandshakeFailed(KEY.hex()))
     assert "button_timeout:" in caplog.text and f"pending={len(pending)}" in caplog.text
     assert "stage=reconnect_login error=HandshakeFailed" in caplog.text
     assert KEY.hex() not in caplog.text
@@ -255,7 +258,7 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
         assert running["progress_action"] == "press_button"
         await hass.async_block_till_done()
         retry = await cfg.flow.async_configure(fid)
-        assert retry["errors"] == {"base": "pair_timeout"}
+        assert retry["errors"] == {"base": "pair_reconnect_rejected"}
         assert retry["data_schema"]({}) == {
             "confirm": False,
             "parked_seconds": 600,
@@ -267,7 +270,7 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
         await cfg.flow.async_configure(fid, {"confirm": True})
         await hass.async_block_till_done()
         retry = await cfg.flow.async_configure(fid)
-        assert retry["errors"] == {"base": "pair_timeout"}
+        assert retry["errors"] == {"base": "pair_reconnect_failed"}
         assert saved[0] != saved[1]
         assert check.await_count == 2
         failures = [
@@ -275,7 +278,7 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
             for record in caplog.records
             if record.name == pairing_log.__name__
             and record.levelno == logging.WARNING
-            and "result=pair_timeout" in record.getMessage()
+            and "result=pair_reconnect_" in record.getMessage()
         ]
         assert len(failures) == 2
         assert "error=AuthenticationFailed cause=TimeoutError" in failures[0]
@@ -370,7 +373,7 @@ async def test_abort_releases_connection(monkeypatch):
     client = Mock(disconnect=AsyncMock())
     channel = Mock(start=AsyncMock(), stop=AsyncMock())
     monkeypatch.setattr(pairing, "establish_connection", AsyncMock(return_value=client))
-    monkeypatch.setattr(pairing, "select_transport", Mock(return_value=object()))
+    monkeypatch.setattr(pairing, "select_transport", Mock(return_value=pairing.NORDIC_UART))
     monkeypatch.setattr(pairing, "BleTransport", Mock(return_value=channel))
     with pytest.raises(asyncio.CancelledError):
         async with pairing.pairing_link(
@@ -445,10 +448,48 @@ def test_trace_durations_and_private_exception_data(monkeypatch, caplog):
     try:
         raise sc.ProtocolError(f"{SERIAL} {KEY.hex()}") from ValueError(ADDRESS)
     except sc.ProtocolError as exc:
-        trace.finish("pair_timeout", exc)
+        trace.finish("pair_reconnect_protocol", exc)
     assert "elapsed_ms=6000" in caplog.text
     assert "link_loss=button_wait@3000ms" in caplog.text
     assert "durations_ms=[start:1000,button_wait:4000,reconnect_login:1000]" in caplog.text
     assert "error=ProtocolError cause=ValueError" in caplog.text
     assert all(value not in caplog.text for value in (SERIAL, ADDRESS, KEY.hex()))
     assert not any(record.exc_info for record in caplog.records)
+
+
+def test_library_errors_become_fixed_categories():
+    """Fail when a library update rewords or adds a ProtocolError in the handshake."""
+    source = inspect.getsource(Handshake)
+    raised = re.findall(r'msg = (?:\(\s*)?f?"([^"]*)"\s*(?:\)\s*)?raise ProtocolError', source)
+    assert len(raised) == source.count("raise ProtocolError") == 7
+    secret = KEY.hex()
+    for message in raised:
+        category = pairing_log.fault(sc.ProtocolError(f"{message}{secret}"))
+        assert category not in ("other", "none") and secret not in category
+    assert pairing_log.fault(sc.ProtocolError(secret)) == "other"
+
+
+def test_notifications_and_frames_are_counted_separately():
+    trace = pairing_log.PairingTrace()
+    trace.step("button_wait", listen=True)
+    assert trace.rx == {"button_wait": [0, 0, 0, 0]}
+    assembler = link.MeteredAssembler(trace)
+    frame = bytes([SYNC1, 0xA5, 16]) + bytes(26)
+    assert assembler.feed(frame[:20]) == []
+    assert trace.rx["button_wait"] == [1, 0, 0, 1]
+    assert assembler.feed(frame[20:]) == [frame]
+    assert trace.rx["button_wait"] == [2, 1, 0, 0]
+    assert assembler.feed(b"\0\0\0") == []
+    assert trace.rx["button_wait"] == [3, 1, 1, 0]
+
+
+@pytest.mark.parametrize(
+    "mtu,characteristic,expected",
+    [(23, 244, 244), (23, 20, 20), (247, 20, 244), (23, None, 20)],
+)
+def test_negotiated_write_size(mtu, characteristic, expected):
+    found = characteristic and SimpleNamespace(max_write_without_response_size=characteristic)
+    client = SimpleNamespace(
+        mtu_size=mtu, services=SimpleNamespace(get_characteristic=lambda uuid: found)
+    )
+    assert link.write_limit(client, pairing.NORDIC_UART) == expected

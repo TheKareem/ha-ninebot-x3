@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -12,12 +13,15 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from fake_scooter import FakeScooter
 from homeassistant import bootstrap, config_entries, loader
 from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from scootscoot import client as library
+from scootscoot.framing import CMD_AUTH, CMD_PRE_COMM, CMD_SET_PWD
 
-from custom_components.ha_ninebot_x3 import coordinator, pairing, protocol
+from custom_components.ha_ninebot_x3 import coordinator, pairing, pairing_flow, protocol
 from custom_components.ha_ninebot_x3.const import DOMAIN
 from custom_components.ha_ninebot_x3.diagnostics import async_get_config_entry_diagnostics
 
@@ -360,3 +364,200 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         assert len(subscriptions) == 8 and all(cb.called for cb in subscriptions)
     finally:
         await hass.async_stop(force=True)
+
+
+@asynccontextmanager
+async def pairing_home(tmp_path, monkeypatch, scooter):
+    """Only the radio and HA's Bluetooth cache are simulated."""
+    shutil.copytree(Path(__file__).parents[1] / "custom_components", tmp_path / "custom_components")
+    hass = HomeAssistant(str(tmp_path))
+    loader.async_setup(hass)
+    hass.config.skip_pip = True
+    hass.config_entries = config_entries.ConfigEntries(hass, {})
+    await loader.async_get_custom_components(hass)
+    assert await bootstrap.async_load_base_functionality(hass)
+    hass.config.components.update({"bluetooth_adapters", "bluetooth"})
+    info = SimpleNamespace(
+        name=SERIAL, address=ADDRESS, connectable=True, device=RADIO, rssi=-66, time=monotonic()
+    )
+    monkeypatch.setattr(bluetooth, "async_last_service_info", Mock(return_value=info))
+    monkeypatch.setattr(bluetooth, "async_ble_device_from_address", Mock(return_value=RADIO))
+    monkeypatch.setattr(bluetooth, "async_register_callback", Mock(return_value=Mock()))
+    monkeypatch.setattr(bluetooth, "async_track_unavailable", Mock(return_value=Mock()))
+    monkeypatch.setattr(pairing, "establish_connection", scooter.connect)
+    monkeypatch.setattr(library, "establish_connection", scooter.connect)
+    monkeypatch.setattr(pairing, "CONFIRM_SECONDS", 0.05)
+    monkeypatch.setattr(pairing_flow, "RECONNECT_DELAY", 0)
+    try:
+        flow = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": "bluetooth"}, data=info
+        )
+        yield hass, flow["flow_id"]
+    finally:
+        await hass.async_stop(force=True)
+
+
+def simulated_scooter(**kwargs):
+    registers = {}
+    for token, value in FIXTURE.items():
+        board, index = token.split(":")
+        registers[protocol.ADDRESS[board], int(index, 16)] = value
+    return FakeScooter(SERIAL, registers, **kwargs)
+
+
+async def attempt(hass, flow_id):
+    await hass.config_entries.flow.async_configure(flow_id, {"confirm": True})
+    await hass.async_block_till_done()
+    return await hass.config_entries.flow.async_configure(flow_id)
+
+
+def summary(caplog):
+    return [r.getMessage() for r in caplog.records if "Pairing attempt=" in r.getMessage()][-1]
+
+
+def assert_private(caplog, scooter):
+    secrets = [SERIAL, ADDRESS, SERIAL.encode().hex(), scooter.auth.hex(), str(scooter.auth)]
+    secrets += [key.hex() for key in scooter.offered] + [str(key) for key in scooter.offered]
+    assert all(secret not in caplog.text for secret in secrets)
+
+
+@pytest.mark.asyncio
+async def test_observed_timeout_reports_the_reconnect_failure(tmp_path, monkeypatch, caplog):
+    """No pending reply, no confirmation, then a login reply that fails validation."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.ha_ninebot_x3")
+    scooter = simulated_scooter()
+    scooter.on_password = "silent"
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        failed = await attempt(hass, flow_id)
+        assert failed["errors"] == {"base": "pair_reconnect_protocol"}
+        line = summary(caplog)
+        for part in (
+            "result=pair_reconnect_protocol stage=login_auth_check error=ProtocolError",
+            "fault=validation_failed",
+            "confirmation=missing pending=0 link_loss=none reconnect_lookups=1",
+            "stored_password=yes/yes login_reply=session write_limit=244",
+            "button_wait:0/0/0/0",
+            "login_auth:1/1/0/0",
+        ):
+            assert part in line
+        assert not hass.config_entries.async_entries(DOMAIN)
+        assert [link.commands for link in scooter.links] == [
+            [CMD_PRE_COMM, CMD_SET_PWD],
+            [CMD_PRE_COMM, CMD_AUTH],
+        ]
+        # A manual retry needs new consent and uses a fresh password.
+        scooter.on_password = "confirm"
+        assert (await attempt(hass, flow_id))["type"] == "create_entry"
+        assert len(set(scooter.offered)) == len(scooter.offered) == 2
+        assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["confirm", "lost_ack"])
+async def test_paired_entry_polls_without_another_password(tmp_path, monkeypatch, caplog, mode):
+    caplog.set_level(logging.DEBUG, logger="custom_components.ha_ninebot_x3")
+    scooter = simulated_scooter()
+    scooter.on_password = mode
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        created = await attempt(hass, flow_id)
+        assert created["type"] == "create_entry"
+        entry = created["result"]
+        assert entry.data["password"] == scooter.offered[0].hex()
+        await hass.async_block_till_done()
+        states = er.async_get(hass).entities.get_entries_for_config_entry_id(entry.entry_id)
+        battery = next(e for e in states if e.unique_id.endswith("bms1_rbmssoc"))
+        assert 0 <= float(hass.states.get(battery.entity_id).state) <= 100
+        links = len(scooter.links)
+        entry.runtime_data._due = 0
+        await entry.runtime_data.async_refresh()
+        assert len(scooter.links) == links + 1
+        assert entry.runtime_data.data["status"] == "ok"
+        assert len(scooter.offered) == 1
+        # Password and login frames always fit in one write on this link.
+        assert all(link.writes[1] in (27, 29) for link in scooter.links)
+        assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "mode,login,error,links",
+    [
+        ("reject", None, "pair_rejected", 1),
+        ("drop", None, "pair_reconnect_protocol", 2),
+        ("lost_ack", "rejected", "pair_reconnect_rejected", 2),
+        ("lost_ack", "unexpected_command", "pair_reconnect_protocol", 2),
+        ("lost_ack", "no_reading", "pair_reconnect_no_reading", 2),
+        ("lost_ack", "drop", "pair_reconnect_failed", 2),
+        ("confirm", "unexpected_command", "pair_verify_protocol", 2),
+        ("confirm", "drop", "pair_verify_failed", 2),
+        ("confirm", "rejected", "pair_rejected", 2),
+    ],
+)
+async def test_failed_pairing_never_saves(tmp_path, monkeypatch, caplog, mode, login, error, links):
+    caplog.set_level(logging.DEBUG, logger="custom_components.ha_ninebot_x3")
+    monkeypatch.setattr("scootscoot.handshake.AUTH_TIMEOUT", 0.02)
+    scooter = simulated_scooter()
+    scooter.on_password = mode
+    if login == "no_reading":
+        scooter.registers = {}
+    elif login:
+        scooter.on_login = login
+        if mode == "confirm":
+            # The first link confirms and logs in. Only the verification fails.
+            connect = scooter.connect
+            scooter.on_login = None
+
+            async def second_link(*args, **kwargs):
+                if scooter.links:
+                    scooter.on_login = login
+                return await connect(*args, **kwargs)
+
+            scooter.connect = second_link
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        failed = await attempt(hass, flow_id)
+        assert failed["errors"] == {"base": error}
+        assert not hass.config_entries.async_entries(DOMAIN)
+        assert len(scooter.offered) == 1 and len(scooter.links) == links
+        assert not any(link.is_connected for link in scooter.links)
+        if mode == "drop":
+            assert "link_loss=button_wait@" in summary(caplog) or "link_loss=set_pwd_send@" in (
+                summary(caplog)
+            )
+        if login == "drop":
+            assert "link_loss=login_auth@" in summary(caplog)
+        assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+async def test_cancelled_pairing_releases_the_link(tmp_path, monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG, logger="custom_components.ha_ninebot_x3")
+    scooter = simulated_scooter()
+    scooter.on_password = "pending"
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        monkeypatch.setattr(pairing, "CONFIRM_SECONDS", 30)
+        await hass.config_entries.flow.async_configure(flow_id, {"confirm": True})
+        await asyncio.wait_for(scooter.asked.wait(), 5)
+        hass.config_entries.flow.async_abort(flow_id)
+        await hass.async_block_till_done()
+        assert len(scooter.links) == 1 and not scooter.links[0].is_connected
+        assert not hass.config_entries.async_entries(DOMAIN)
+        assert not hass.data[f"{DOMAIN}_pairing"]
+        assert "result=cancelled" in summary(caplog) and "set_pwd_send:1/1/0/0" in summary(caplog)
+        assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("write_size,paired", [(244, True), (20, False)])
+async def test_split_frames_on_linux(tmp_path, monkeypatch, caplog, write_size, paired):
+    """Model the hypothesis that the scooter ignores split password frames."""
+    scooter = simulated_scooter(write_size=write_size)
+    scooter.whole_frames = True
+    monkeypatch.setattr("scootscoot.handshake.AUTH_TIMEOUT", 0.02)
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        result = await attempt(hass, flow_id)
+        assert (result["type"] == "create_entry") is paired
+        if not paired:
+            assert result["errors"] == {"base": "pair_reconnect_failed"}
+            assert "write_limit=20" in summary(caplog)
+            assert "set_pwd_send:1/2" in summary(caplog)
+            assert "fault=no_reply" in summary(caplog)
