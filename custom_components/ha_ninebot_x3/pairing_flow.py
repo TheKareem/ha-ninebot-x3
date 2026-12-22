@@ -1,6 +1,7 @@
 """Home Assistant's guided owner pairing steps."""
 
 import asyncio
+import re
 from contextlib import nullcontext
 
 import probatio as vol
@@ -9,6 +10,7 @@ from bleak.exc import BleakError
 from homeassistant.components import bluetooth
 from homeassistant.const import CONF_ADDRESS
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import selector
 
 from . import pairing, protocol
 from .const import DOMAIN
@@ -16,10 +18,36 @@ from .pairing_log import PairingTrace, fault
 from .polling import interval_errors, intervals, polling_fields, polling_options
 
 RECONNECT_DELAY = 2
+KEY_FIELD = "ble_key"
+KEY = re.compile(r"(?:0[xX])?([0-9a-fA-F]{32})")
+
+
+def key_field(text):
+    """Optional existing key. The form hides it like any other password."""
+    return {
+        vol.Optional(KEY_FIELD, description={"suggested_value": text}): selector.TextSelector(
+            selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD, autocomplete="off")
+        )
+    }
 
 
 class PairingFlow:
     """Shared by initial setup, reauthentication and reconfiguration."""
+
+    _ble_key = None  # An existing key from the user. None means pairing a new one.
+    _key_text = ""
+
+    def _read_key(self, user_input):
+        """Take over the optional key. Accept common separators between the hex digits."""
+        self._ble_key = None
+        self._key_text = user_input.get(KEY_FIELD, "").strip()
+        if not self._key_text:
+            return {}
+        match = KEY.fullmatch(re.sub(r"[\s:-]", "", self._key_text))
+        if match is None:
+            return {KEY_FIELD: "bad_key"}
+        self._ble_key = bytes.fromhex(match[1])
+        return {}
 
     async def _guide(self, step, entry, name, address, model):
         self._pair_entry = entry
@@ -31,7 +59,49 @@ class PairingFlow:
         self._generation = prior if prior in ("gen2", "gen3") else model.generation
         self._setup_options = polling_options(entry.options if entry else {})
         self._pair_error = None
+        if self._ble_key is not None:
+            return await self.async_step_key_guide()
         return await self.async_step_pair_guide()
+
+    async def async_step_key_guide(self, user_input=None):
+        """Log in with the entered key. Clearing the field leads to a new pairing."""
+        errors = {"base": self._pair_error} if self._pair_error else {}
+        if user_input is not None:
+            errors = interval_errors(user_input) | self._read_key(user_input)
+            if not errors:
+                self._setup_options.update(intervals(user_input))
+                self._pair_error = None
+                if self._ble_key is None:
+                    return await self.async_step_pair_guide()
+                return self._start("check_key")
+        return self.async_show_form(
+            step_id="key_guide",
+            description_placeholders=self._target(),
+            data_schema=vol.Schema(
+                {**key_field(self._key_text), **polling_fields(self._setup_options)}
+            ),
+            errors=errors,
+        )
+
+    def _target(self):
+        return {
+            "model": self._model.label,
+            "suffix": self._name[-4:],
+            "address": self._address,
+        }
+
+    def _start(self, action):
+        if self._pair_entry is None:
+            self._abort_if_unique_id_configured()
+            self._async_abort_entries_match({CONF_ADDRESS: self._address})
+        self._pair_error = None
+        self._pair_key = None
+        self._pair_action = action
+        # Register pair_wait before a fast connection can advance the UI.
+        self._pair_task = self.hass.async_create_task(
+            self._run_assistant(), "Ninebot X3 assisted setup", eager_start=False
+        )
+        return self._pair_progress()
 
     async def async_step_pair_again(self, user_input=None):
         return await self.async_step_pair_guide(user_input)
@@ -46,24 +116,10 @@ class PairingFlow:
             if not user_input.get("confirm"):
                 errors["confirm"] = "consent_required"
             if not errors:
-                if self._pair_entry is None:
-                    self._abort_if_unique_id_configured()
-                    self._async_abort_entries_match({CONF_ADDRESS: self._address})
-                self._pair_error = None
-                self._pair_key = None
-                self._pair_action = "press_button"
-                # Register pair_wait before a fast connection can advance the UI.
-                self._pair_task = self.hass.async_create_task(
-                    self._run_assistant(), "Ninebot X3 assisted setup", eager_start=False
-                )
-                return self._pair_progress()
+                return self._start("press_button")
         return self.async_show_form(
             step_id="pair_guide" if setup else "pair_again",
-            description_placeholders={
-                "model": self._model.label,
-                "suffix": self._name[-4:],
-                "address": self._address,
-            },
+            description_placeholders=self._target(),
             data_schema=vol.Schema(
                 {
                     **(polling_fields(self._setup_options) if setup else {}),
@@ -92,6 +148,8 @@ class PairingFlow:
 
     async def async_step_pair_retry(self, user_input=None):
         # Never replay a previous consent payload when leaving a progress step.
+        if self._ble_key is not None:
+            return await self.async_step_key_guide()
         return await self.async_step_pair_guide()
 
     async def async_step_pair_finish(self, user_input=None):
@@ -139,7 +197,22 @@ class PairingFlow:
         finally:
             active.difference_update((self._name, self._address))
 
+    def _key_error_code(self, exc, trace):
+        """Blame the key only if the scooter answered the greeting but not this login."""
+        if isinstance(exc, sc.VehicleBusy):
+            return "busy"
+        if isinstance(exc, protocol.NoMeasurements):
+            return "pair_no_reading"
+        if isinstance(exc, (sc.AuthenticationFailed, sc.PairingRequired)) or (
+            trace.stage in ("login_auth", "login_auth_check")
+            and fault(exc) in ("no_reply", "validation_failed")
+        ):
+            return "key_not_set" if trace.password_flags["login"] == "no" else "key_rejected"
+        return "key_failed"
+
     def _pair_error_code(self, exc, trace):
+        if self._pair_action == "check_key":
+            return self._key_error_code(exc, trace)
         if isinstance(exc, pairing.WrongScooter):
             return "pair_wrong_device"
         if isinstance(exc, (pairing.StorageFailure, HomeAssistantError)):
@@ -172,6 +245,14 @@ class PairingFlow:
         device = bluetooth.async_ble_device_from_address(self.hass, self._address, connectable=True)
         if device is None:
             return "unavailable"
+        if self._pair_action == "check_key":
+            # A normal login never sends SET_PWD, so the scooter keeps its password.
+            trace.step("check_key")
+            await protocol.validate(
+                device, self._name, self._ble_key, self._model, self._generation, trace=trace
+            )
+            self._pair_key = self._ble_key
+            return None
         result = await pairing.provision(
             self.hass, device, self._name, self._model, self._generation, trace=trace
         )

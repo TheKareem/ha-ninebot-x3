@@ -7,7 +7,21 @@
         "title": "Choose a Ninebot X3",
         "description": "Check the last four serial characters or compare the address with the Bluetooth monitor. A question mark indicates an unknown model. If your scooter is missing, search again.",
         "data": {
-          "address": "Vehicle"
+          "address": "Vehicle",
+          "ble_key": "BLE key (optional)"
+        },
+        "data_description": {
+          "ble_key": "32 hexadecimal characters. With a key, Home Assistant logs in with it and leaves the scooter's password unchanged. Leave blank to pair and set a new one."
+        }
+      },
+      "discovered": {
+        "title": "Set up {name}",
+        "description": "Scooter found at BLE address **{address}**. If you already have its BLE key, enter it below. Otherwise leave the field blank to pair and set a new one.",
+        "data": {
+          "ble_key": "BLE key (optional)"
+        },
+        "data_description": {
+          "ble_key": "32 hexadecimal characters. With a key, Home Assistant logs in with it and leaves the scooter's password unchanged. Leave blank to pair and set a new one."
         }
       },
       "empty": {
@@ -29,6 +43,16 @@
         "description": "The Bluetooth name does not identify a known model. Choose the model on the scooter label.",
         "data": {
           "profile": "Scooter model"
+        }
+      },
+      "key_guide": {
+        "title": "Log in to {model} · {suffix}",
+        "description": "1. Check the last four serial characters and BLE address **{address}**.\n2. Switch on the parked scooter and disconnect other Bluetooth apps.\n\nHome Assistant logs in with your BLE key and checks a reading. The password on the scooter stays unchanged and no button press is needed. Clear the key field to pair and set a new password instead.\n\nUse whole seconds. Set both polling intervals to the same value for a fixed rate. A parked interval of 0 disables periodic reads while parked. Short intervals increase battery use.",
+        "data": {
+          "ble_key": "BLE key (optional)",
+          "parked_seconds": "Poll while parked",
+          "active_seconds": "Poll while moving or drawing current",
+          "detail_seconds": "Minimum interval for diagnostics"
         }
       },
       "pair_again": {
@@ -65,7 +89,11 @@
       "pair_failed": "Connection or measurement failed. Check Bluetooth range and start a new pairing attempt.",
       "whole_seconds": "Enter whole seconds.",
       "pair_verify_failed": "The scooter confirmed pairing, but the Bluetooth connection for verification failed. Check signal range and available proxy connections.",
-      "pair_no_reading": "Login succeeded, but Home Assistant could not verify the serial number and a reading. Check the scooter model and Bluetooth connection."
+      "pair_no_reading": "Login succeeded, but Home Assistant could not verify the serial number and a reading. Check the scooter model and Bluetooth connection.",
+      "bad_key": "Enter exactly 32 hexadecimal characters (0–9, a–f) or leave the field blank.",
+      "key_rejected": "The scooter did not accept this BLE key. Its password was not changed. Check the key, or clear the field to pair and set a new one.",
+      "key_not_set": "The scooter reports that it has no password stored, so this BLE key cannot work. Clear the field to pair and set a new one.",
+      "key_failed": "The connection failed, so the BLE key could not be confirmed. The scooter's password was not changed. Check the Bluetooth range and available proxy connections, then try again."
     },
     "abort": {
       "already_configured": "Scooter already configured.",
@@ -77,7 +105,8 @@
     "progress": {
       "press_button": "**Scooter · {suffix}** — Home Assistant is connecting. Press the button **once** when the scooter display prompts you. Keep the scooter on and this dialog open. Confirmation can take up to 60 seconds.",
       "verify": "**Scooter · {suffix}** — Pairing confirmed. Home Assistant is reconnecting and checking a reading. No further button press is needed.",
-      "verify_missing": "**Scooter · {suffix}** — No confirmation received. Home Assistant is checking whether the scooter saved the new password. Keep the scooter on and leave the button alone."
+      "verify_missing": "**Scooter · {suffix}** — No confirmation received. Home Assistant is checking whether the scooter saved the new password. Keep the scooter on and leave the button alone.",
+      "check_key": "**Scooter · {suffix}** — Home Assistant is logging in with your BLE key and checking a reading. No button press is needed. Keep the scooter on and this dialog open."
     }
   },
   "options": {

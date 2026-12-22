@@ -14,7 +14,7 @@ from homeassistant.helpers import selector
 
 from .const import DOMAIN
 from .discovery import sighting
-from .pairing_flow import PairingFlow
+from .pairing_flow import PairingFlow, key_field
 from .polling import interval_errors, intervals, polling_fields, polling_options
 from .profiles import MODELS, entry_model, identify
 
@@ -44,14 +44,26 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
         if not name or not (identify(name) or seen.strong_hint):
             return self.async_abort(reason="not_supported")
         self.context["title_placeholders"] = {"name": label(name)}
-        return await self._select(name, discovery_info.address)
+        await self._claim(name, discovery_info.address)
+        return await self.async_step_discovered()
 
-    async def _select(self, name, address, *, manual=False):
+    async def async_step_discovered(self, user_input=None):
+        """A discovered scooter skips the list, so ask for an existing key here."""
+        errors = self._read_key(user_input) if user_input is not None else {}
+        if user_input is not None and not errors:
+            return await self.async_step_model()
+        return self.async_show_form(
+            step_id="discovered",
+            data_schema=vol.Schema(key_field(self._key_text)),
+            description_placeholders={"name": label(self._name), "address": self._address},
+            errors=errors,
+        )
+
+    async def _claim(self, name, address, *, manual=False):
         self._name = name
         self._address = address
         await self.async_set_unique_id(name, raise_on_progress=not manual)
         self._abort_if_unique_id_configured(updates=None if manual else {CONF_ADDRESS: address})
-        return await self.async_step_model()
 
     def _occupied(self):
         return {e.data.get(CONF_ADDRESS) for e in self._async_current_entries(include_ignore=False)}
@@ -113,17 +125,21 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input=None):
         if user_input is not None:
             address = user_input[CONF_ADDRESS]
+            errors = self._read_key(user_input)
             if address == RESCAN:
                 return await self.async_step_rescan()
             if address not in self._devices:
                 return await self._show_devices(self._available())
-            return await self._select(self._devices[address], address, manual=True)
+            if errors:
+                return await self._show_devices(self._devices, address, errors)
+            await self._claim(self._devices[address], address, manual=True)
+            return await self.async_step_model()
         devices = self._available()
         if not devices:
             return await self.async_step_rescan()
         return await self._show_devices(devices)
 
-    async def _show_devices(self, devices):
+    async def _show_devices(self, devices, selected=None, errors=None):
         self._devices = devices
         if not devices:
             return await self.async_step_empty()
@@ -136,15 +152,20 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_ADDRESS): selector.SelectSelector(
+                    vol.Required(
+                        CONF_ADDRESS,
+                        description={"suggested_value": selected} if selected else None,
+                    ): selector.SelectSelector(
                         selector.SelectSelectorConfig(
                             options=options,
                             translation_key="scooter",
                             mode=selector.SelectSelectorMode.DROPDOWN,
                         )
-                    )
+                    ),
+                    **key_field(self._key_text),
                 }
             ),
+            errors=errors,
         )
 
     async def async_step_model(self, user_input=None):
