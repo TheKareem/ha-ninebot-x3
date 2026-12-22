@@ -1,4 +1,4 @@
-"""A GT3 D simulated below Bleak, so pairing and login run through the real library."""
+"""A scooter simulated below Bleak, so pairing and login run through the real library."""
 
 import asyncio
 from types import SimpleNamespace
@@ -15,7 +15,7 @@ from scootscoot.framing import (
     SYNC1,
     FrameAssembler,
 )
-from scootscoot.profiles.types import NORDIC_UART
+from scootscoot.profiles.types import NINEBOT_CUSTOM, NORDIC_UART
 
 from custom_components.ha_ninebot_x3.profiles import GT3_D
 
@@ -28,11 +28,12 @@ class FakeScooter:
     whole_frames: model firmware that ignores a frame split across several writes.
     """
 
-    def __init__(self, serial, registers, *, write_size=244, password=b"\xaa" * 16):
+    def __init__(self, serial, registers, *, write_size=244, password=b"\xaa" * 16, board=0x04):
         self.serial = serial.encode()
         self.registers = registers
         self.write_size = write_size
         self.password = password
+        self.board = board
         self.on_password = "confirm"
         self.on_login = None
         self.whole_frames = False
@@ -65,6 +66,8 @@ class FakeLink:
         self.services = Services(scooter)
 
     async def start_notify(self, uuid, callback):
+        if uuid == NINEBOT_CUSTOM.notify:
+            return
         assert uuid == NORDIC_UART.notify
         self.notify = callback
 
@@ -80,6 +83,8 @@ class FakeLink:
     async def write_gatt_char(self, uuid, data, response):
         if not self.is_connected:
             raise BleakError("Not connected")
+        if uuid == NINEBOT_CUSTOM.write:
+            return  # Accepts writes but never answers, as reported for a MAX G3 and GT3 Pro.
         assert uuid == NORDIC_UART.write and not response
         assert len(data) <= self.scooter.write_size
         self.writes.append(len(data))
@@ -88,7 +93,8 @@ class FakeLink:
         for raw in self.assembler.feed(bytes(data)):
             await self.handle(raw)
 
-    def send(self, cmd, index, payload=b"", board=0x04):
+    def send(self, cmd, index, payload=b"", board=None):
+        board = self.scooter.board if board is None else board
         frame = bytes([SYNC1, self.suite.sync2, len(payload), board, BT_ID, cmd, index]) + payload
         raw = self.crypto.encrypt(frame)
         for start in range(0, len(raw), 20):
@@ -158,7 +164,8 @@ class Services:
     def __init__(self, scooter):
         self.characteristics = [
             SimpleNamespace(uuid=uuid, max_write_without_response_size=scooter.write_size)
-            for uuid in (NORDIC_UART.write, NORDIC_UART.notify)
+            for service in (NINEBOT_CUSTOM, NORDIC_UART)
+            for uuid in (service.write, service.notify)
         ]
 
     def __iter__(self):

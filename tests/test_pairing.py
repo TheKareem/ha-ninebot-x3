@@ -14,6 +14,7 @@ from unittest.mock import ANY, AsyncMock, Mock
 import probatio as vol
 import pytest
 import scootscoot as sc
+from fake_scooter import FakeScooter
 from homeassistant import bootstrap, config_entries, loader
 from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
@@ -109,6 +110,21 @@ async def test_wait_for_button_without_rewriting_password(model, gen, serial, ca
         channel.response.hex(),
     ):
         assert secret not in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("key", MODELS)
+async def test_every_model_pairs_over_nordic_uart(monkeypatch, key):
+    """A MAX G3 exposes both services but only answers the gen2 greeting on Nordic UART."""
+    model = MODELS[key]
+    serial = (model.prefixes or ("TEST",))[0] + "A1234A5678"
+    scooter = FakeScooter(serial, {}, board=model.ble)
+    monkeypatch.setattr(pairing, "establish_connection", scooter.connect)
+    monkeypatch.setattr(pairing, "prepare_key", AsyncMock(return_value=KEY))
+    trace = pairing_log.PairingTrace()
+    result = await pairing.provision(None, RADIO, serial, model, model.generation, trace=trace)
+    assert result.confirmed and scooter.password == KEY
+    assert any(step.startswith("nordic_uart:") for step in trace.timeline)
 
 
 @pytest.mark.asyncio

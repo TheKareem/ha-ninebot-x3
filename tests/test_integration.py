@@ -352,11 +352,11 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         resolve.return_value = f3_radio
         latest.return_value = second_info
         result = await finish_pair(auth)
-        assert [c.args[-1] for c in provision.await_args_list] == ["gen2", "gen2", "gen3"]
+        assert [c.args[-1] for c in provision.await_args_list] == ["gen2", "gen2", "gen2"]
         assert result["type"] == "create_entry"
         second = result["result"]
         await hass.async_block_till_done()
-        assert second.data["generation"] == "gen3" and second.data["profile"] == "f3"
+        assert second.data["generation"] == "gen2" and second.data["profile"] == "f3"
         assert second.runtime_data.data["bms1_rbmssoc"] == 95
         assert entry.runtime_data.model.key == "gt3_d" and entry.unique_id == SERIAL
         assert await cfg.async_unload(second.entry_id)
