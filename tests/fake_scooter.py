@@ -106,6 +106,8 @@ class FakeLink:
             # The first session frame is either SET_PWD or AUTH. Only its key differs.
             self.crypto.set_key(scooter.serial, scooter.auth)
             if self.crypto.decrypt(raw)[1] != CryptoStatus.OK:
+                if scooter.password is None:
+                    return
                 self.crypto.set_key(scooter.password, scooter.auth)
                 if self.crypto.decrypt(raw)[1] != CryptoStatus.OK:
                     if scooter.on_login == "silent":

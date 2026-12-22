@@ -162,6 +162,8 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         model_step = await cfg.flow.async_init(
             DOMAIN, context={"source": "bluetooth"}, data=unknown
         )
+        assert model_step["step_id"] == "discovered"
+        model_step = await cfg.flow.async_configure(model_step["flow_id"], {})
         assert model_step["step_id"] == "model"
         assert set(model_step["data_schema"]({"profile": "x3"})) == {"profile"}
         guide = await cfg.flow.async_configure(model_step["flow_id"], {"profile": "x3"})
@@ -171,6 +173,8 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         sightings.return_value = [info]
         latest.return_value = info
         flow = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=info)
+        assert flow["step_id"] == "discovered"
+        flow = await cfg.flow.async_configure(flow["flow_id"], {})
         assert flow["step_id"] == "pair_guide"
         provision = AsyncMock(
             side_effect=[
@@ -351,7 +355,7 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
 
 
 @asynccontextmanager
-async def pairing_home(tmp_path, monkeypatch, scooter):
+async def pairing_home(tmp_path, monkeypatch, scooter, *, key=""):
     """Only the radio and HA's Bluetooth cache are simulated."""
     shutil.copytree(Path(__file__).parents[1] / "custom_components", tmp_path / "custom_components")
     hass = HomeAssistant(str(tmp_path))
@@ -376,6 +380,7 @@ async def pairing_home(tmp_path, monkeypatch, scooter):
         flow = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": "bluetooth"}, data=info
         )
+        await hass.config_entries.flow.async_configure(flow["flow_id"], {"ble_key": key})
         yield hass, flow["flow_id"]
     finally:
         await hass.async_stop(force=True)
@@ -389,8 +394,8 @@ def simulated_scooter(**kwargs):
     return FakeScooter(SERIAL, registers, **kwargs)
 
 
-async def attempt(hass, flow_id):
-    await hass.config_entries.flow.async_configure(flow_id, {"confirm": True})
+async def attempt(hass, flow_id, values=None):
+    await hass.config_entries.flow.async_configure(flow_id, values or {"confirm": True})
     await hass.async_block_till_done()
     return await hass.config_entries.flow.async_configure(flow_id)
 
@@ -610,3 +615,115 @@ async def test_link_loss_while_repeating_still_verifies(tmp_path, monkeypatch, c
         result = await hass.config_entries.flow.async_configure(flow_id)
         assert result["type"] == "create_entry"
         assert result["result"].data["password"] == scooter.offered[0].hex()
+
+
+STORED = b"\xaa" * 16  # The password that the simulated scooter already holds.
+WRONG = b"\xbb" * 16
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "text", [STORED.hex(), f" 0x{STORED.hex().upper()} ", STORED.hex(":"), STORED.hex(" ")]
+)
+async def test_existing_key_sets_up_without_pairing(tmp_path, monkeypatch, caplog, text):
+    caplog.set_level(logging.DEBUG, logger="custom_components.ha_ninebot_x3")
+    scooter = simulated_scooter()
+    async with pairing_home(tmp_path, monkeypatch, scooter, key=text) as (hass, flow_id):
+        flow = hass.config_entries.flow
+        assert flow.async_get(flow_id)["step_id"] == "key_guide"
+        values = {"ble_key": text, "parked_seconds": 45}
+        running = await flow.async_configure(flow_id, values)
+        assert running["progress_action"] == "check_key"
+        await hass.async_block_till_done()
+        created = await flow.async_configure(flow_id)
+        assert created["type"] == "create_entry"
+        entry = created["result"]
+        assert entry.data["password"] == STORED.hex()
+        assert entry.options["parked_seconds"] == 45
+        await hass.async_block_till_done()
+        assert entry.runtime_data.data["status"] == "ok"
+        assert scooter.password == STORED and not scooter.offered
+        assert all(CMD_SET_PWD not in link.commands for link in scooter.links)
+        assert STORED.hex() not in caplog.text.lower() and text.strip() not in caplog.text
+        assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "stored,login,error",
+    [
+        (STORED, None, "key_rejected"),
+        (STORED, "silent", "key_rejected"),
+        (STORED, "rejected", "key_rejected"),
+        (None, None, "key_not_set"),
+        (STORED, "drop", "key_failed"),
+        (WRONG, "no_reading", "pair_no_reading"),
+    ],
+)
+async def test_failed_key_login_leaves_the_scooter_alone(
+    tmp_path, monkeypatch, caplog, stored, login, error
+):
+    """Never fall back to pairing. The user has to clear the field and consent first."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.ha_ninebot_x3")
+    monkeypatch.setattr("scootscoot.handshake.AUTH_TIMEOUT", 0.02)
+    entered = STORED if login in ("rejected", "drop") else WRONG
+    scooter = simulated_scooter(password=stored)
+    registers = scooter.registers
+    if login == "no_reading":
+        scooter.registers = {}
+    else:
+        scooter.on_login = login
+    async with pairing_home(tmp_path, monkeypatch, scooter, key=entered.hex()) as (hass, flow_id):
+        failed = await attempt(hass, flow_id, {"ble_key": entered.hex()})
+        assert failed["step_id"] == "key_guide" and failed["errors"] == {"base": error}
+        assert f"result={error}" in summary(caplog)
+        assert not hass.config_entries.async_entries(DOMAIN)
+        assert scooter.password == stored and not scooter.offered
+        assert all(CMD_SET_PWD not in link.commands for link in scooter.links)
+        assert not any(link.is_connected for link in scooter.links)
+        assert entered.hex() not in caplog.text
+        assert_private(caplog, scooter)
+        # Clearing the field leads to the normal pairing, which still asks for consent.
+        scooter.on_login, scooter.registers = None, registers
+        guide = await hass.config_entries.flow.async_configure(flow_id, {"parked_seconds": 45})
+        assert guide["step_id"] == "pair_guide" and not guide["errors"]
+        assert guide["data_schema"]({})["parked_seconds"] == 45
+        assert not scooter.offered
+        created = await attempt(hass, flow_id)
+        assert created["type"] == "create_entry"
+        assert created["result"].data["password"] == scooter.offered[0].hex()
+
+
+@pytest.mark.asyncio
+async def test_key_field_in_the_scooter_list(tmp_path, monkeypatch, caplog):
+    scooter = simulated_scooter()
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, _):
+        flow = hass.config_entries.flow
+        info = bluetooth.async_last_service_info(hass, ADDRESS)
+        monkeypatch.setattr(bluetooth, "async_discovered_service_info", Mock(return_value=[info]))
+        monkeypatch.setattr(bluetooth, "async_scanner_devices_by_address", Mock(return_value=[]))
+        monkeypatch.setattr(bluetooth, "async_request_active_scan", AsyncMock())
+
+        def suggested(form):
+            return {str(k): (k.description or {}).get("suggested_value") for k in form.schema}
+
+        for bad in ("abc", STORED.hex()[:-1], STORED.hex() + "00", "g" * 32):
+            form = await flow.async_init(DOMAIN, context={"source": "user"})
+            assert suggested(form["data_schema"]) == {"address": None, "ble_key": ""}
+            form = await flow.async_configure(form["flow_id"], {"address": ADDRESS, "ble_key": bad})
+            assert form["step_id"] == "user" and form["errors"] == {"ble_key": "bad_key"}
+            assert suggested(form["data_schema"]) == {"address": ADDRESS, "ble_key": bad}
+            # Another search keeps what was typed.
+            form = await flow.async_configure(
+                form["flow_id"], {"address": "rescan", "ble_key": bad}
+            )
+            assert suggested(form["data_schema"]) == {"address": None, "ble_key": bad}
+            flow.async_abort(form["flow_id"])
+        for text, step in (("", "pair_guide"), ("  ", "pair_guide"), (STORED.hex(), "key_guide")):
+            form = await flow.async_init(DOMAIN, context={"source": "user"})
+            form = await flow.async_configure(
+                form["flow_id"], {"address": ADDRESS, "ble_key": text}
+            )
+            assert form["step_id"] == step
+            flow.async_abort(form["flow_id"])
+        assert not scooter.links

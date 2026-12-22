@@ -241,6 +241,8 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
     try:
         initial = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=info)
         fid = initial["flow_id"]
+        assert initial["step_id"] == "discovered"
+        initial = await cfg.flow.async_configure(fid, {})
         assert initial["step_id"] == "pair_guide"
         assert initial["data_schema"]({}) == {
             "confirm": False,
@@ -311,6 +313,7 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
         cfg.flow.async_abort(fid)
         flow = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=info)
         fid = flow["flow_id"]
+        flow = await cfg.flow.async_configure(fid, {"ble_key": ""})
         assert flow["data_schema"]({}) == {
             "confirm": False,
             "parked_seconds": 600,

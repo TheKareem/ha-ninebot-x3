@@ -2,7 +2,7 @@
 
 [Mit HACS installieren](#hacs) · [Manuelle Installation](#direkt-aus-dem-installationspaket) · [Alle Entitäten](ENTITAETEN.md) · [ESPHome-Beispiel](examples/esphome-bluetooth-proxy.yaml) · [Quellen](NOTICE.md)
 
-Lokale Home-Assistant-Integration für **Segway und Ninebot X3**. Sie liest Scooter der dritten Generation über Bluetooth Low Energy aus. Das Fahrzeugmodell bestimmt den Leseplan. Der integrierte Kopplungsassistent erzeugt bei jedem Kopplungsversuch ein neues BLE-Passwort. Im Betrieb ist keine Segway-Cloud erforderlich. Für die Erstinstallation und Updates wird üblicherweise Internetzugang benötigt.
+Lokale Home-Assistant-Integration für **Segway und Ninebot X3**. Sie liest Scooter der dritten Generation über Bluetooth Low Energy aus. Das Fahrzeugmodell bestimmt den Leseplan. Der integrierte Kopplungsassistent erzeugt bei jedem Kopplungsversuch ein neues BLE-Passwort oder verwendet einen vorhandenen BLE-Schlüssel. Im Betrieb ist keine Segway-Cloud erforderlich. Für die Erstinstallation und Updates wird üblicherweise Internetzugang benötigt.
 
 ## Modelle und Teststand
 
@@ -33,6 +33,17 @@ Schalte den Scooter ein, trenne andere Bluetooth-Apps und stelle sicher, dass ei
 - **Keine Treffer** – Der Dialog zeigt die Anzahl verbindungsfähiger Scanner, die Anzahl gespeicherter BLE-Adressen und mögliche Kandidaten ohne Namen oder Verbindungsweg. Beim GT3 D wurden Herstellerkennung `0x434E` und Nordic UART beobachtet. Ein möglicher Treffer ist noch kein bestätigter Scooter. Wenn Home Assistant die Adresse nicht empfängt, schalte den Scooter direkt neben dem Empfänger ein und wiederhole die Suche. Prüfe für den Namensempfang den Scanmodus und für den Datenabruf die aktiven GATT-Verbindungen des Proxys.
 
 ## Kopplungsassistent
+
+### Vorhandenen BLE-Schlüssel verwenden
+
+Bei der Auswahl des Scooters gibt es das optionale Feld **BLE-Schlüssel**. Ein automatisch entdeckter Scooter zeigt es im ersten Schritt.
+
+- **Feld leer** – Der Assistent koppelt wie unten beschrieben und setzt ein neues Passwort.
+- **Schlüssel eingetragen** – Home Assistant meldet sich mit diesem Schlüssel an und prüft Seriennummer und Messwert. Das Passwort im Scooter bleibt unverändert, auch wenn die Anmeldung fehlschlägt. Ein Tastendruck ist nicht nötig, und andere Apps mit demselben Schlüssel behalten ihren Zugang.
+
+Der Schlüssel besteht aus 32 Hexadezimalzeichen (16 Byte). Leerzeichen, Doppelpunkte und Bindestriche dazwischen werden ignoriert. Lehnt der Scooter den Schlüssel ab, kannst du ihn korrigieren oder das Feld leeren und neu koppeln. **Neu konfigurieren** und die erneute Anmeldung koppeln weiterhin immer neu.
+
+### Neu koppeln
 
 Home Assistant erzeugt bei jeder bestätigten Kopplung ein neues zufälliges 16-Byte-Passwort. Das gilt auch beim Wiederholen, bei **Neu konfigurieren** und bei erneuter Anmeldung. **Andere Apps können dadurch ihren Zugang verlieren.** Das Ändern der Abfrageintervalle unter **Konfigurieren** erfordert keine neue Kopplung.
 
