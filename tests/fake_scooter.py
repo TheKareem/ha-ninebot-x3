@@ -24,7 +24,10 @@ class FakeScooter:
     """Password storage survives a disconnect. Every connection has new session keys.
 
     on_password: confirm, pending, silent (ignored), lost_ack (stored), reject or drop.
+        new_key stores the password and seals the confirmation with it. unknown_key stores
+        it and unknown_key_kept ignores it, both with a reply that nobody can read.
     on_login: silent (ignore a wrong password, as observed on a GT3 D), a prepared incorrect reply to AUTH, or None for normal behavior.
+    notify_size: bytes per notification. A real scooter fills the negotiated MTU.
     whole_frames: model firmware that ignores a frame split across several writes.
     """
 
@@ -36,6 +39,7 @@ class FakeScooter:
         self.board = board
         self.on_password = "confirm"
         self.on_login = None
+        self.notify_size = 20
         self.whole_frames = False
         self.ignored_requests = 0
         self.offered = []
@@ -63,7 +67,13 @@ class FakeLink:
         self.suite = GT3_D.transport("gen2").crypto
         self.crypto = NbCrypto(ecb_input=self.suite.ecb_input)
         self.crypto.set_key(scooter.serial, self.suite.initial_key2)
-        self.services = Services(scooter)
+        self._services = Services(scooter)
+
+    @property
+    def services(self):
+        if not self.is_connected:  # Bleak forgets the services with the link.
+            raise BleakError("Service Discovery has not been performed yet")
+        return self._services
 
     async def start_notify(self, uuid, callback):
         if uuid == NINEBOT_CUSTOM.notify:
@@ -97,8 +107,9 @@ class FakeLink:
         board = self.scooter.board if board is None else board
         frame = bytes([SYNC1, self.suite.sync2, len(payload), board, BT_ID, cmd, index]) + payload
         raw = self.crypto.encrypt(frame)
-        for start in range(0, len(raw), 20):
-            self.notify(None, bytearray(raw[start : start + 20]))
+        size = self.scooter.notify_size
+        for start in range(0, len(raw), size):
+            self.notify(None, bytearray(raw[start : start + size]))
 
     async def handle(self, raw):
         scooter = self.scooter
@@ -153,6 +164,11 @@ class FakeLink:
             await self.disconnect()
         elif mode == "lost_ack":
             self.scooter.password = password
+        elif mode in ("new_key", "unknown_key", "unknown_key_kept"):
+            self.crypto.set_key(password if mode == "new_key" else b"?" * 16, self.scooter.auth)
+            self.send(CMD_SET_PWD, 1)
+            if mode != "unknown_key_kept":
+                self.scooter.password = password
         elif mode == "pending":
             self.send(CMD_SET_PWD, 0)
         elif mode == "confirm":

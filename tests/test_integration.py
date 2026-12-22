@@ -423,7 +423,7 @@ async def test_observed_timeout_reports_the_reconnect_failure(tmp_path, monkeypa
         for part in (
             "result=pair_reconnect_protocol stage=login_auth_check error=ProtocolError",
             "fault=validation_failed",
-            "confirmation=missing pending=0 link_loss=none reconnect_lookups=1",
+            "confirmation=missing pending=0 refused=0 link_loss=none reconnect_lookups=1",
             "stored_password=yes/yes login_reply=session write_limit=244",
             "button_wait:0/0/0/0",
             "login_auth:1/1/0/0",
@@ -615,6 +615,68 @@ async def test_link_loss_while_repeating_still_verifies(tmp_path, monkeypatch, c
         result = await hass.config_entries.flow.async_configure(flow_id)
         assert result["type"] == "create_entry"
         assert result["result"].data["password"] == scooter.offered[0].hex()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "mode,refused,error",
+    [
+        ("new_key", "new_password", None),
+        ("unknown_key", "unknown", None),
+        ("unknown_key_kept", "unknown", "pair_password_kept"),
+    ],
+)
+async def test_unreadable_confirmation_is_checked_by_login(
+    tmp_path, monkeypatch, caplog, mode, refused, error
+):
+    """Replay the third ZT3 attempt. The refused reply never counts as a confirmation."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.ha_ninebot_x3")
+    monkeypatch.setattr("scootscoot.handshake.AUTH_TIMEOUT", 0.02)
+    monkeypatch.setattr(pairing, "SETTLE_SECONDS", 0.02)
+    scooter = simulated_scooter()
+    scooter.on_password = mode
+    scooter.on_login = "silent" if error else None
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        monkeypatch.setattr(pairing, "CONFIRM_SECONDS", 30)
+        result = await attempt(hass, flow_id)
+        assert "stage=button_unreadable previous=button_wait" in caplog.text
+        assert "confirmation=missing" in summary(caplog)
+        assert f"refused=1:{refused}/numbered" in summary(caplog)
+        assert scooter.links[0].commands == [CMD_PRE_COMM, CMD_SET_PWD]
+        assert all(CMD_SET_PWD not in link.commands for link in scooter.links[1:])
+        if error:
+            assert result["errors"] == {"base": error}
+            assert not hass.config_entries.async_entries(DOMAIN)
+        else:
+            assert result["type"] == "create_entry"
+            assert result["result"].data["password"] == scooter.offered[0].hex()
+        assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+async def test_greeting_reveals_the_write_size(tmp_path, monkeypatch, caplog):
+    """BlueZ can keep reporting 20 bytes while a 43-byte notification arrives in one piece."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.ha_ninebot_x3")
+    scooter = simulated_scooter()
+    scooter.whole_frames = True
+    scooter.notify_size = 244
+    connect = scooter.connect
+
+    async def stale(*args, **kwargs):
+        link = await connect(*args, **kwargs)
+        for characteristic in link.services.characteristics:
+            characteristic.max_write_without_response_size = 20
+        return link
+
+    scooter.connect = stale
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        created = await attempt(hass, flow_id)
+        assert created["type"] == "create_entry"
+        await hass.async_block_till_done()
+        # Pairing, verification and the first poll all send their long frames whole.
+        assert len(scooter.links) == 3
+        assert all(link.writes[1] in (27, 29) for link in scooter.links)
+        assert "write_limit=43" in summary(caplog)
 
 
 STORED = b"\xaa" * 16  # The password that the simulated scooter already holds.
