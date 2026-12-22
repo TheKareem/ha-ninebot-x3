@@ -1,0 +1,595 @@
+{
+  "title": "ha-ninebot-x3",
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Choose a Ninebot X3",
+        "description": "Check the last four serial characters or compare the address with the Bluetooth monitor. A question mark indicates an unconfirmed match. BLE UART may be another device. If missing, use manual entry or search again.",
+        "data": {
+          "address": "Vehicle"
+        }
+      },
+      "empty": {
+        "title": "No new scooter found",
+        "description": "Connectable adapters and proxies {scanners} · cached BLE devices {devices} · possible matches without a connection path {passive}. Turn the scooter on, disconnect other apps and search again near the adapter. Configured scooters are hidden.",
+        "menu_options": {
+          "rescan": "Search again",
+          "manual": "Enter address and serial number"
+        }
+      },
+      "scan_failed": {
+        "title": "Bluetooth scan interrupted",
+        "description": "Connectable adapters and proxies {scanners} · cached BLE devices {devices} · possible matches without a connection path {passive}. Turn the scooter on, disconnect other apps and search again near the adapter. Configured scooters are hidden.",
+        "menu_options": {
+          "rescan": "Search again",
+          "manual": "Enter address and serial number"
+        }
+      },
+      "manual": {
+        "title": "Enter address and serial number",
+        "description": "Use the Bluetooth address from Home Assistant → Settings → Bluetooth → Advertisements and the full serial number from the scooter label (BLE name). A macOS UUID cannot be used. Verify the address before continuing. Submit again to retry if the scooter is out of range.",
+        "data": {
+          "address": "BLE address (AA:BB:CC:DD:EE:FF)",
+          "serial": "Serial number (BLE name)"
+        }
+      },
+      "model": {
+        "title": "Model for scooter · {suffix}",
+        "description": "The Bluetooth name does not identify a known model. Choose the model on the scooter label.",
+        "data": {
+          "profile": "Scooter model"
+        }
+      },
+      "pair_again": {
+        "title": "Pair {model} · {suffix}",
+        "description": "1. Check the last four serial characters and BLE address **{address}**.\n2. Switch on the parked scooter and disconnect other Bluetooth apps.\n3. Confirm below, then press the scooter button once when prompted on its display. You have 60 seconds to respond.\n\n**Each pairing attempt creates a new BLE password.** Other apps may lose access. Home Assistant verifies the connection and stores the password locally.",
+        "data": {
+          "confirm": "I authorize new pairing and accept that other apps may lose access."
+        }
+      },
+      "pair_guide": {
+        "title": "Pair {model} · {suffix}",
+        "description": "1. Check the last four serial characters and BLE address **{address}**.\n2. Switch on the parked scooter and disconnect other Bluetooth apps.\n3. Confirm below, then press the scooter button once when prompted on its display. You have 60 seconds to respond.\n\n**Each pairing attempt creates a new BLE password.** Other apps may lose access. Home Assistant verifies the connection and stores the password locally.\n\nUse whole seconds. Set both polling intervals to the same value for a fixed rate. A parked interval of 0 disables periodic reads while parked. Short intervals increase battery use.",
+        "data": {
+          "parked_seconds": "Poll while parked",
+          "active_seconds": "Poll while moving or drawing current",
+          "detail_seconds": "Minimum interval for diagnostics",
+          "confirm": "I authorize new pairing and accept that other apps may lose access."
+        }
+      }
+    },
+    "error": {
+      "busy": "Scooter busy. Disconnect other Bluetooth apps.",
+      "unavailable": "No active adapter or proxy in range.",
+      "bad_address": "Enter the six bytes of the Bluetooth address separated by colons.",
+      "bad_serial": "Enter 12 to 14 letters or digits.",
+      "wrong_device": "The advertised name does not match the serial number. Check the address.",
+      "not_seen": "Home Assistant cannot see this address. Check the address and retry closer to an adapter or proxy.",
+      "no_route": "Address detected without a connection path. Check active GATT support on the proxy or USB adapter range.",
+      "consent_required": "Confirm new pairing to continue.",
+      "pair_reconnect_protocol": "Home Assistant received no pairing confirmation. It reconnected, but the scooter's login reply was unexpected or failed validation. Whether the new password was stored is unknown. The log entry \"Pairing attempt\" names the failed step.",
+      "pair_reconnect_rejected": "Home Assistant received no pairing confirmation, and the scooter rejected the new password on reconnect. Disconnect other Bluetooth apps and start a new pairing attempt.",
+      "pair_reconnect_failed": "Home Assistant received no pairing confirmation, and the Bluetooth connection for verification failed or went unanswered. Check signal range and available proxy connections, then start a new pairing attempt.",
+      "pair_password_kept": "The scooter already holds a password and answered neither the new password nor the login with it. The connection itself worked. It probably kept its previous password. Trying again is unlikely to help.",
+      "pair_reconnect_no_reading": "Home Assistant received no pairing confirmation. Login with the new password succeeded, but Home Assistant could not verify the serial number and a reading. Check the scooter model and Bluetooth connection.",
+      "pair_verify_protocol": "The scooter confirmed pairing, but its login reply on reconnect was unexpected or failed validation. The log entry \"Pairing attempt\" names the failed step.",
+      "pair_rejected": "The scooter declined pairing or login. Disconnect other apps and check the model.",
+      "pair_storage": "Could not save the local recovery password. Check disk space and write permissions.",
+      "pair_wrong_device": "Serial number mismatch. No password was set. Check the selected device.",
+      "pair_failed": "Connection or measurement failed. Check Bluetooth range and start a new pairing attempt.",
+      "whole_seconds": "Enter whole seconds.",
+      "pair_verify_failed": "The scooter confirmed pairing, but the Bluetooth connection for verification failed. Check signal range and available proxy connections.",
+      "pair_no_reading": "Login succeeded, but Home Assistant could not verify the serial number and a reading. Check the scooter model and Bluetooth connection."
+    },
+    "abort": {
+      "already_configured": "Scooter already configured.",
+      "not_supported": "No connectable Ninebot X3 detected.",
+      "reauth_successful": "Authentication successful.",
+      "reconfigure_successful": "Credentials updated.",
+      "already_in_progress": "Setup already in progress."
+    },
+    "progress": {
+      "press_button": "**Scooter · {suffix}** — Home Assistant is connecting. Press the button **once** when the scooter display prompts you. Keep the scooter on and this dialog open. Confirmation can take up to 60 seconds.",
+      "verify": "**Scooter · {suffix}** — Pairing confirmed. Home Assistant is reconnecting and checking a reading. No further button press is needed.",
+      "verify_missing": "**Scooter · {suffix}** — No confirmation received. Home Assistant is checking whether the scooter saved the new password. Keep the scooter on and leave the button alone."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Polling and battery",
+        "description": "Use whole seconds. Set both polling intervals to the same value for a fixed rate. A parked interval of 0 disables periodic reads while parked. Short intervals increase battery use. Diagnostics run with the next eligible read. Choose the current direction only after testing while charging.",
+        "data": {
+          "parked_seconds": "Poll while parked",
+          "active_seconds": "Poll while moving or drawing current",
+          "detail_seconds": "Minimum interval for diagnostics",
+          "second_battery": "Check secondary battery",
+          "charge_sign": "Charging current sign"
+        }
+      }
+    },
+    "error": {
+      "whole_seconds": "Enter whole seconds."
+    }
+  },
+  "selector": {
+    "charge_sign": {
+      "options": {
+        "unknown": "Unknown · estimation off",
+        "positive": "Positive when charging",
+        "negative": "Negative when charging"
+      }
+    },
+    "scooter": {
+      "options": {
+        "rescan": "Search again",
+        "manual": "Enter address and serial number"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "vcu_rbattery": {
+        "name": "Vehicle battery level"
+      },
+      "vcu_rspeed": {
+        "name": "Speed"
+      },
+      "vcu_rerrorcode": {
+        "name": "Error code"
+      },
+      "vcu_rwarncode": {
+        "name": "Warning code"
+      },
+      "vcu_rgearmode": {
+        "name": "Ride mode (code)"
+      },
+      "vcu_rleftmileage": {
+        "name": "Estimated range"
+      },
+      "vcu_rmileage": {
+        "name": "Odometer"
+      },
+      "vcu_rruntime": {
+        "name": "Operating time"
+      },
+      "vcu_rridetime": {
+        "name": "Riding time"
+      },
+      "vcu_rbodytemp": {
+        "name": "Controller temperature"
+      },
+      "vcu_rmaintaincode": {
+        "name": "Maintenance code"
+      },
+      "bms1_rbmsvolt": {
+        "name": "Pack voltage"
+      },
+      "bms2_rbmsvolt": {
+        "name": "Secondary battery · Pack voltage"
+      },
+      "bms1_rbmscur": {
+        "name": "Battery current"
+      },
+      "bms2_rbmscur": {
+        "name": "Secondary battery · Battery current"
+      },
+      "bms1_rbmssoc": {
+        "name": "Battery level"
+      },
+      "bms2_rbmssoc": {
+        "name": "Secondary battery · Battery level"
+      },
+      "bms1_rbmsrb": {
+        "name": "Remaining capacity"
+      },
+      "bms2_rbmsrb": {
+        "name": "Secondary battery · Remaining capacity"
+      },
+      "bms1_rbmscyclecountlt": {
+        "name": "Charge cycles"
+      },
+      "bms2_rbmscyclecountlt": {
+        "name": "Secondary battery · Charge cycles"
+      },
+      "bms1_rbmstmp3": {
+        "name": "Additional BMS data F9 (raw)"
+      },
+      "bms2_rbmstmp3": {
+        "name": "Secondary battery · Additional BMS data F9 (raw)"
+      },
+      "bms1_rbmscapacity": {
+        "name": "Battery capacity"
+      },
+      "bms2_rbmscapacity": {
+        "name": "Secondary battery · Battery capacity"
+      },
+      "bms1_rtimefull": {
+        "name": "Time to full (unverified)"
+      },
+      "bms1_rchargestatus": {
+        "name": "Charge status (raw)"
+      },
+      "vcu_rctrlv": {
+        "name": "VCU firmware"
+      },
+      "vcu_rmcuv": {
+        "name": "MCU firmware"
+      },
+      "vcu_rbmsv": {
+        "name": "BMS firmware via VCU"
+      },
+      "vcu_rbms2v": {
+        "name": "BMS2 firmware via VCU"
+      },
+      "vcu_ractdate": {
+        "name": "Activation date (raw)"
+      },
+      "vcu_rflag": {
+        "name": "Vehicle flags (raw)"
+      },
+      "vcu_rmcuflag": {
+        "name": "Motor flags (raw)"
+      },
+      "vcu_rfundisplaybool": {
+        "name": "Display features 1 (raw)"
+      },
+      "vcu_rfundisplaybool2": {
+        "name": "Display features 2 (raw)"
+      },
+      "vcu_rfundisplaybool3": {
+        "name": "Display features 3 (raw)"
+      },
+      "vcu_rfundisplaybool4": {
+        "name": "Display features 4 (raw)"
+      },
+      "vcu_rfundisplaybool5": {
+        "name": "Display features 5 (raw)"
+      },
+      "vcu_rbool": {
+        "name": "Vehicle bitfield (raw)"
+      },
+      "vcu_rfunbool": {
+        "name": "Function flags 1 (raw)"
+      },
+      "vcu_rfunbool2": {
+        "name": "Function flags 2 (raw)"
+      },
+      "vcu_rfunbool3": {
+        "name": "Function flags 3 (raw)"
+      },
+      "vcu_rfunbool4": {
+        "name": "Function flags 4 (raw)"
+      },
+      "vcu_rstartspeed": {
+        "name": "Start speed (raw)"
+      },
+      "vcu_rautoofftime": {
+        "name": "Power-off delay (raw)"
+      },
+      "vcu_rcustomkey": {
+        "name": "Custom button (raw)"
+      },
+      "vcu_rledmode": {
+        "name": "Light mode (raw)"
+      },
+      "vcu_rprojectionlightmode": {
+        "name": "Projection light (raw)"
+      },
+      "vcu_rtaillightmode": {
+        "name": "Tail light (raw)"
+      },
+      "vcu_rprecisemileage": {
+        "name": "Precise mileage (raw)"
+      },
+      "vcu_rsinglemileage": {
+        "name": "Trip distance (raw)"
+      },
+      "vcu_rrunningtime": {
+        "name": "Current runtime (raw)"
+      },
+      "vcu_rsingleridetime": {
+        "name": "Trip duration (raw)"
+      },
+      "vcu_readdecmode": {
+        "name": "Energy recovery (raw)"
+      },
+      "vcu_rchargestarttime": {
+        "name": "Charge start (raw)"
+      },
+      "vcu_rchargeendtime": {
+        "name": "Charge end (raw)"
+      },
+      "vcu_rgeared": {
+        "name": "ED setting (raw)"
+      },
+      "vcu_rgearedmin": {
+        "name": "ED lower limit (raw)"
+      },
+      "vcu_rgearedmax": {
+        "name": "ED upper limit (raw)"
+      },
+      "vcu_rgearsr": {
+        "name": "SR setting (raw)"
+      },
+      "vcu_rgearsrmin": {
+        "name": "SR lower limit (raw)"
+      },
+      "vcu_rgearsrmax": {
+        "name": "SR upper limit (raw)"
+      },
+      "vcu_rsupportfoldshutdown": {
+        "name": "Folding shutdown (raw)"
+      },
+      "vcu_rencryptionflag": {
+        "name": "Encryption status (raw)"
+      },
+      "vcu_ralarmlevel": {
+        "name": "Alarm level (raw)"
+      },
+      "vcu_rbumpyroad": {
+        "name": "Road condition (raw)"
+      },
+      "vcu_rvoicevolume": {
+        "name": "Volume (raw)"
+      },
+      "vcu_rinstumentkey": {
+        "name": "Display buttons (raw)"
+      },
+      "vcu_rsgear": {
+        "name": "Sport setting (raw)"
+      },
+      "vcu_rdgear": {
+        "name": "Drive setting (raw)"
+      },
+      "vcu_regear": {
+        "name": "Eco setting (raw)"
+      },
+      "bms1_rbmsver": {
+        "name": "BMS firmware"
+      },
+      "bms2_rbmsver": {
+        "name": "Secondary battery · BMS firmware"
+      },
+      "bms1_rmaxpower": {
+        "name": "Power limit (raw)"
+      },
+      "bms2_rmaxpower": {
+        "name": "Secondary battery · Power limit (raw)"
+      },
+      "bms1_rbmsmoreinfolt": {
+        "name": "BMS information (raw)"
+      },
+      "bms2_rbmsmoreinfolt": {
+        "name": "Secondary battery · BMS information (raw)"
+      },
+      "bms1_rbmsremaincapacitylt": {
+        "name": "Remaining capacity 8A (raw)"
+      },
+      "bms2_rbmsremaincapacitylt": {
+        "name": "Secondary battery · Remaining capacity 8A (raw)"
+      },
+      "bms1_rbmsmanufacturedatelt": {
+        "name": "Manufacturing date (raw)"
+      },
+      "bms2_rbmsmanufacturedatelt": {
+        "name": "Secondary battery · Manufacturing date (raw)"
+      },
+      "bms1_rbmsenergythroughputlt": {
+        "name": "Energy throughput (raw)"
+      },
+      "bms2_rbmsenergythroughputlt": {
+        "name": "Secondary battery · Energy throughput (raw)"
+      },
+      "bms1_rbmscapacitythroughputlt": {
+        "name": "Capacity throughput (raw)"
+      },
+      "bms2_rbmscapacitythroughputlt": {
+        "name": "Secondary battery · Capacity throughput (raw)"
+      },
+      "bms1_rbmsdeepdischargecountlt": {
+        "name": "Deep discharges"
+      },
+      "bms2_rbmsdeepdischargecountlt": {
+        "name": "Secondary battery · Deep discharges"
+      },
+      "bms1_rbmsextremeusetimelt": {
+        "name": "Extreme use time (raw)"
+      },
+      "bms2_rbmsextremeusetimelt": {
+        "name": "Secondary battery · Extreme use time (raw)"
+      },
+      "bms1_rbmsextremechargetimelt": {
+        "name": "Extreme charge time (raw)"
+      },
+      "bms2_rbmsextremechargetimelt": {
+        "name": "Secondary battery · Extreme charge time (raw)"
+      },
+      "ble_rblev": {
+        "name": "Bluetooth firmware"
+      },
+      "ble_rfunsupbool": {
+        "name": "Bluetooth features (raw)"
+      },
+      "ble_rfindmystatus": {
+        "name": "Find My status (raw)"
+      },
+      "ble_rfindmyenable": {
+        "name": "Find My enabled (raw)"
+      },
+      "tft_rtftv": {
+        "name": "Display firmware"
+      },
+      "cell_min": {
+        "name": "Minimum cell voltage"
+      },
+      "cell_max": {
+        "name": "Maximum cell voltage"
+      },
+      "cell_delta": {
+        "name": "Cell voltage spread"
+      },
+      "cell_sum": {
+        "name": "Sum of cell voltages"
+      },
+      "cell_difference": {
+        "name": "Cell sum minus pack voltage"
+      },
+      "temp_min": {
+        "name": "Minimum battery temperature"
+      },
+      "temp_max": {
+        "name": "Maximum battery temperature"
+      },
+      "bms1_power": {
+        "name": "Battery power"
+      },
+      "bms2_power": {
+        "name": "Secondary battery power"
+      },
+      "bms2_rbmscapacity2": {
+        "name": "Secondary battery full capacity"
+      },
+      "charge_power": {
+        "name": "Estimated charging power at battery"
+      },
+      "rssi": {
+        "name": "Signal strength"
+      },
+      "last_seen": {
+        "name": "Last Bluetooth sighting"
+      },
+      "last_success": {
+        "name": "Last successful poll"
+      },
+      "failures": {
+        "name": "Consecutive failures"
+      },
+      "status": {
+        "name": "Connection status",
+        "state": {
+          "waiting": "Waiting for Bluetooth",
+          "ok": "Poll succeeded",
+          "offline": "Out of range",
+          "busy": "Connection busy",
+          "failed": "Poll failed",
+          "stale": "Stale readings",
+          "invalid_auth": "Authentication required"
+        }
+      },
+      "cell_01": {
+        "name": "Cell group 01"
+      },
+      "probe_1": {
+        "name": "Battery temperature 1"
+      },
+      "cell_02": {
+        "name": "Cell group 02"
+      },
+      "probe_2": {
+        "name": "Battery temperature 2"
+      },
+      "cell_03": {
+        "name": "Cell group 03"
+      },
+      "probe_3": {
+        "name": "Battery temperature 3"
+      },
+      "cell_04": {
+        "name": "Cell group 04"
+      },
+      "probe_4": {
+        "name": "Battery temperature 4"
+      },
+      "cell_05": {
+        "name": "Cell group 05"
+      },
+      "probe_5": {
+        "name": "Battery temperature 5"
+      },
+      "cell_06": {
+        "name": "Cell group 06"
+      },
+      "probe_6": {
+        "name": "Battery temperature 6"
+      },
+      "cell_07": {
+        "name": "Cell group 07"
+      },
+      "probe_7": {
+        "name": "Battery temperature 7"
+      },
+      "cell_08": {
+        "name": "Cell group 08"
+      },
+      "probe_8": {
+        "name": "Battery temperature 8"
+      },
+      "cell_09": {
+        "name": "Cell group 09"
+      },
+      "cell_10": {
+        "name": "Cell group 10"
+      },
+      "cell_11": {
+        "name": "Cell group 11"
+      },
+      "cell_12": {
+        "name": "Cell group 12"
+      },
+      "cell_13": {
+        "name": "Cell group 13"
+      },
+      "first_error_code": {
+        "name": "Initial fault code"
+      },
+      "cell_14": {
+        "name": "Cell group 14"
+      },
+      "cell_15": {
+        "name": "Cell group 15"
+      },
+      "cell_16": {
+        "name": "Cell group 16"
+      },
+      "cell_17": {
+        "name": "Cell group 17"
+      },
+      "cell_18": {
+        "name": "Cell group 18"
+      },
+      "cell_19": {
+        "name": "Cell group 19"
+      },
+      "cell_20": {
+        "name": "Cell group 20"
+      }
+    },
+    "binary_sensor": {
+      "in_range": {
+        "name": "In Bluetooth range"
+      },
+      "last_poll_ok": {
+        "name": "Current reading available"
+      },
+      "fault": {
+        "name": "Nonzero fault code"
+      },
+      "warning": {
+        "name": "Warning"
+      },
+      "maintenance": {
+        "name": "Maintenance required"
+      },
+      "charging": {
+        "name": "Estimated charging"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Refresh all readings"
+      }
+    }
+  }
+}

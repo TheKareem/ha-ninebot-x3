@@ -1,0 +1,87 @@
+{
+  "domain": "ha_ninebot_x3",
+  "name": "ha-ninebot-x3",
+  "bluetooth": [
+    {
+      "local_name": "03SD*",
+      "connectable": true
+    },
+    {
+      "local_name": "03SE*",
+      "connectable": true
+    },
+    {
+      "local_name": "03GG*",
+      "connectable": true
+    },
+    {
+      "local_name": "1CGA*",
+      "connectable": true
+    },
+    {
+      "local_name": "1CGB*",
+      "connectable": true
+    },
+    {
+      "local_name": "1CGI*",
+      "connectable": true
+    },
+    {
+      "local_name": "1EFE*",
+      "connectable": true
+    },
+    {
+      "local_name": "1EFD*",
+      "connectable": true
+    },
+    {
+      "local_name": "1EFK*",
+      "connectable": true
+    },
+    {
+      "local_name": "1EFJ*",
+      "connectable": true
+    },
+    {
+      "local_name": "1K1E*",
+      "connectable": true
+    },
+    {
+      "local_name": "1K1D*",
+      "connectable": true
+    },
+    {
+      "local_name": "1K1I*",
+      "connectable": true
+    },
+    {
+      "manufacturer_id": 16974,
+      "connectable": true
+    },
+    {
+      "manufacturer_id": 17230,
+      "connectable": true
+    }
+  ],
+  "categories": [
+    "vehicles_transport.bikes_scooters"
+  ],
+  "codeowners": [
+    "@TheKareem"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "bluetooth_adapters"
+  ],
+  "documentation": "https://github.com/TheKareem/ha-ninebot-x3",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/TheKareem/ha-ninebot-x3/issues",
+  "loggers": [
+    "scootscoot"
+  ],
+  "requirements": [
+    "scootscoot==0.1.2"
+  ],
+  "version": "1.0.0"
+}

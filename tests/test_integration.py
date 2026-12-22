@@ -1,0 +1,628 @@
+"""Run a real HA config entry and platforms with a simulated BLE radio."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import shutil
+from contextlib import asynccontextmanager
+from pathlib import Path
+from time import monotonic
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+from fake_scooter import FakeScooter
+from homeassistant import bootstrap, config_entries, loader
+from homeassistant.components import bluetooth
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from scootscoot import client as library
+from scootscoot.framing import CMD_AUTH, CMD_PRE_COMM, CMD_SET_PWD
+
+from custom_components.ha_ninebot_x3 import coordinator, pairing, pairing_flow, protocol
+from custom_components.ha_ninebot_x3.const import DOMAIN
+from custom_components.ha_ninebot_x3.diagnostics import async_get_config_entry_diagnostics
+
+SERIAL = "03SDH1234A0001"
+ADDRESS = "C0:FF:EE:00:00:01"
+RADIO = SimpleNamespace(name=SERIAL, address=ADDRESS)
+FIXTURE = json.loads(Path(__file__).with_name("sample.json").read_text())
+
+
+class Session:
+    serial = SERIAL
+
+    def __init__(self):
+        self.calls = []
+        self.data = FIXTURE.copy()
+
+    async def read_raw(self, board, index, size):
+        name = next(k for k, v in protocol.ADDRESS.items() if v == board)
+        token = f"{name}:0x{index:02X}"
+        self.calls.append(token)
+        raw = self.data.get(token)
+        return bytes.fromhex(raw) if raw else None
+
+
+@pytest.mark.asyncio
+async def test_real_ha_entry(tmp_path, monkeypatch):
+    shutil.copytree(Path(__file__).parents[1] / "custom_components", tmp_path / "custom_components")
+    hass = HomeAssistant(str(tmp_path))
+    loader.async_setup(hass)
+    hass.config.skip_pip = True
+    hass.config_entries = config_entries.ConfigEntries(hass, {})
+    await loader.async_get_custom_components(hass)
+    assert await bootstrap.async_load_base_functionality(hass)
+    hass.config.components.add("bluetooth_adapters")
+    hass.config.components.add("bluetooth")
+    info = SimpleNamespace(
+        name=SERIAL, address=ADDRESS, connectable=True, device=RADIO, rssi=-66, time=monotonic()
+    )
+    latest = Mock(return_value=info)
+    resolve = Mock(return_value=RADIO)
+    session = Session()
+    subscriptions = []
+
+    def subscribe(*args, **kwargs):
+        off = Mock(return_value=None)
+        subscriptions.append(off)
+        return off
+
+    @asynccontextmanager
+    async def connect(self):
+        yield session
+
+    monkeypatch.setattr(protocol.sc.Scooter, "session", connect)
+    monkeypatch.setattr(bluetooth, "async_last_service_info", latest)
+    monkeypatch.setattr(bluetooth, "async_ble_device_from_address", resolve)
+    monkeypatch.setattr(bluetooth, "async_register_callback", subscribe)
+    monkeypatch.setattr(bluetooth, "async_track_unavailable", subscribe)
+    sightings = Mock(return_value=[])
+    paths = Mock(return_value=[])
+    monkeypatch.setattr(bluetooth, "async_scanner_devices_by_address", paths)
+    monkeypatch.setattr(bluetooth, "async_scanner_count", Mock(return_value=2))
+    scan = AsyncMock()
+    monkeypatch.setattr(bluetooth, "async_request_active_scan", scan)
+    monkeypatch.setattr(bluetooth, "async_discovered_service_info", sightings)
+    try:
+        cfg = hass.config_entries
+        blocked = SimpleNamespace(**(vars(info) | {"connectable": False}))
+        reject = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=blocked)
+        assert reject["reason"] == "not_supported"
+        manual = await cfg.flow.async_init(DOMAIN, context={"source": "user"})
+        assert manual["type"] == "menu" and manual["step_id"] == "empty"
+        retry = {"next_step_id": "rescan"}
+        scan.side_effect = TimeoutError
+        failed = await cfg.flow.async_configure(manual["flow_id"], retry.copy())
+        assert failed["step_id"] == "scan_failed"
+        scan.side_effect = None
+        again = await cfg.flow.async_configure(manual["flow_id"], retry.copy())
+        assert again["step_id"] == "empty" and again["flow_id"] == manual["flow_id"]
+        sightings.return_value = [info]
+        manual = await cfg.flow.async_configure(manual["flow_id"], retry.copy())
+        assert manual["step_id"] == "user" and scan.await_count == 4
+        manual = await cfg.flow.async_configure(manual["flow_id"], {"address": "rescan"})
+        assert manual["step_id"] == "user" and scan.await_count == 5
+        selected = await cfg.flow.async_configure(manual["flow_id"], {"address": ADDRESS})
+        assert selected["step_id"] == "pair_guide"
+        cfg.flow.async_abort(manual["flow_id"])
+        # Actual GT3 D advertisement shape with the local name missing on one path.
+        from custom_components.ha_ninebot_x3.profiles import NORDIC_UART
+
+        unnamed = SimpleNamespace(
+            name=ADDRESS,
+            address=ADDRESS,
+            connectable=True,
+            device=SimpleNamespace(name=None),
+            rssi=-80,
+            manufacturer_data={0x434E: bytes(6)},
+            service_uuids=[NORDIC_UART.service],
+        )
+        sightings.return_value = [unnamed]
+        latest.return_value = unnamed
+        partial = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=unnamed)
+        assert partial["step_id"] == "manual"
+        assert partial["data_schema"]({})["address"] == ADDRESS
+        cfg.flow.async_abort(partial["flow_id"])
+        unnamed.service_uuids = []
+        partial = await cfg.flow.async_init(DOMAIN, context={"source": "user"})
+        assert partial["step_id"] == "user"
+        typed = await cfg.flow.async_configure(partial["flow_id"], {"address": ADDRESS})
+        assert typed["step_id"] == "manual"
+        fid = typed["flow_id"]
+        bad = await cfg.flow.async_configure(fid, {"address": "macos-uuid", "serial": "short"})
+        assert bad["errors"] == {"address": "bad_address", "serial": "bad_serial"}
+        form = {"address": ADDRESS.lower(), "serial": SERIAL.lower()}
+        latest.return_value = None
+        missing = await cfg.flow.async_configure(fid, form.copy())
+        assert missing["errors"] == {"base": "not_seen"}
+        latest.side_effect = lambda h, a, connectable: None if connectable else blocked
+        passive = await cfg.flow.async_configure(fid, form.copy())
+        assert passive["errors"] == {"base": "no_route"}
+        latest.side_effect = None
+        latest.return_value = info
+        wrong = await cfg.flow.async_configure(fid, {**form, "serial": SERIAL[:-1] + "2"})
+        assert wrong["errors"] == {"serial": "wrong_device"}
+        latest.return_value = unnamed
+        creds = await cfg.flow.async_configure(fid, form.copy())
+        assert (
+            creds["step_id"] == "pair_guide"
+            and creds["description_placeholders"]["model"] == "Segway GT3 D"
+        )
+        cfg.flow.async_abort(fid)
+        # Another scanner heard the local name in the scan response.
+        paths.return_value = [
+            SimpleNamespace(
+                ble_device=unnamed.device, advertisement=SimpleNamespace(local_name=SERIAL)
+            )
+        ]
+        joined = await cfg.flow.async_init(DOMAIN, context={"source": "user"})
+        chosen = await cfg.flow.async_configure(joined["flow_id"], {"address": ADDRESS})
+        assert chosen["step_id"] == "pair_guide"
+        paths.assert_called_with(hass, ADDRESS, connectable=False)
+        cfg.flow.async_abort(joined["flow_id"])
+        paths.return_value = []
+        sightings.side_effect = lambda h, connectable: [] if connectable else [blocked]
+        empty = await cfg.flow.async_init(DOMAIN, context={"source": "user"})
+        assert empty["description_placeholders"] == {
+            "scanners": "2",
+            "devices": "1",
+            "passive": "1",
+        }
+        typed = await cfg.flow.async_configure(empty["flow_id"], {"next_step_id": "manual"})
+        assert typed["step_id"] == "manual"
+        latest.return_value = unnamed
+        model_step = await cfg.flow.async_configure(
+            typed["flow_id"], {"address": ADDRESS, "serial": "1XYZG1234A1234"}
+        )
+        assert model_step["step_id"] == "model"
+        assert set(model_step["data_schema"]({"profile": "x3"})) == {"profile"}
+        guide = await cfg.flow.async_configure(typed["flow_id"], {"profile": "x3"})
+        assert guide["step_id"] == "pair_guide"
+        assert guide["data_schema"]({})["parked_seconds"] == 600
+        cfg.flow.async_abort(typed["flow_id"])
+        sightings.side_effect = None
+        sightings.return_value = [info]
+        latest.return_value = info
+        flow = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=info)
+        assert flow["step_id"] == "pair_guide"
+        provision = AsyncMock(
+            side_effect=[
+                pairing.PairingResult(bytes(range(16)), confirmed=False),
+                pairing.PairingResult(bytes(reversed(range(16))), confirmed=True),
+                pairing.PairingResult(bytes([17]) * 16, confirmed=True),
+            ]
+        )
+        monkeypatch.setattr(pairing, "provision", provision)
+
+        async def finish_pair(form):
+            assert form["step_id"] in {"pair_guide", "pair_again"}
+            values = form["data_schema"]({})
+            assert not values["confirm"]
+            if "parked_seconds" in values:
+                assert values["parked_seconds"] == 600
+                values.update(parked_seconds=45, active_seconds=15, detail_seconds=600)
+            wait = await cfg.flow.async_configure(form["flow_id"], {**values, "confirm": True})
+            assert wait["progress_action"] == "press_button"
+            await hass.async_block_till_done()
+            return await cfg.flow.async_configure(form["flow_id"])
+
+        result = await finish_pair(flow)
+        assert result["type"] == "create_entry", result["type"]
+        entry = result["result"]
+        await hass.async_block_till_done()
+        assert entry.state == config_entries.ConfigEntryState.LOADED, entry.state
+        coord = entry.runtime_data
+        for _ in range(50):
+            if coord.data.get("status") == "ok":
+                break
+            await asyncio.sleep(0.01)
+        assert coord.options["parked_seconds"] == 45
+        assert coord.options["active_seconds"] == 15
+        assert coord.update_interval.total_seconds() in (15, 45)
+        assert coord.data["status"] == "ok"
+        resolve.assert_called_with(hass, ADDRESS, connectable=True)
+        assert entry.unique_id == SERIAL
+        registry = er.async_get(hass)
+        entities = er.async_entries_for_config_entry(registry, entry.entry_id)
+        print("registry", len(entities), "active", sum(e.disabled_by is None for e in entities))
+        lookup = {e.unique_id.removeprefix(SERIAL + "_"): e.entity_id for e in entities}
+        assert len(lookup) == 121
+        assert sum(e.disabled_by is None for e in entities) == 60
+        assert hass.states.get(lookup["bms1_rbmssoc"]).state == "95"
+        assert hass.states.get(lookup["vcu_rbattery"]).state == "72"
+        assert hass.states.get(lookup["cell_delta"]).state == "2"
+        assert hass.states.get(lookup["fault"]).state == "off"
+        assert hass.states.get(lookup["refresh"]).state != "unavailable"
+        assert "password" not in json.dumps(
+            await async_get_config_entry_diagnostics(hass, entry), default=str
+        )
+        assert session.calls.count("BMS1:0xA0") == 1
+        await coord.async_refresh()
+        assert session.calls.count("BMS1:0xA0") == 1
+        # Check early wakeups, mode changes and disabled parked polling without waiting.
+        with monkeypatch.context() as timer:
+            clock = Mock(return_value=coord._due - 4.5)
+            timer.setattr(coordinator, "monotonic", clock)
+            read = AsyncMock()
+            timer.setattr(protocol, "read_vehicle", read)
+            await coord.async_refresh()
+            assert coord.update_interval.total_seconds() == 4.5
+            read.assert_not_awaited()
+            for speed, current, expected in [(0, 0, 45), (1, 0, 15), (0, -0.2, 15)]:
+                clock.return_value = coord._due
+                read.return_value = protocol.Snapshot(
+                    {"vcu_rspeed": speed, "bms1_rbmscur": current}, None, None
+                )
+                await coord.async_refresh()
+                assert coord.update_interval.total_seconds() == expected
+                assert coord._due == clock.return_value + expected
+            timer.setitem(coord.options, "parked_seconds", 0)
+            clock.return_value = coord._due
+            read.return_value = protocol.Snapshot({"vcu_rspeed": 0}, None, None)
+            await coord.async_refresh()
+            assert coord._due == float("inf")
+            clock.return_value += 7200
+            await coord.async_refresh()
+            assert read.await_count == 4
+        latest.return_value = None
+        await coord.async_refresh()
+        assert hass.states.get(lookup["bms1_rbmssoc"]).state == "unavailable"
+        assert hass.states.get(lookup["in_range"]).state == "off"
+        latest.return_value = info
+        await coord.async_refresh()
+        assert session.calls.count("BMS1:0xA0") == 2
+        assert hass.states.get(lookup["bms1_rbmssoc"]).state == "95"
+        session.data = {}
+        coord._force = True
+        await coord.async_refresh()
+        assert coord.data["status"] == "failed" and coord.data["failures"] == 1
+        assert hass.states.get(lookup["cell_delta"]).state == "unavailable"
+        calls = len(session.calls)
+        await coord.async_refresh()
+        assert len(session.calls) == calls
+        session.data = FIXTURE.copy()
+        coord._force = True
+        await coord.async_refresh()
+        assert coord.data["status"] == "ok" and coord.data["failures"] == 0
+        duplicate = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=info)
+        assert duplicate["reason"] == "already_configured"
+        options = await cfg.options.async_init(entry.entry_id)
+        assert options["step_id"] == "init"
+        assert options["data_schema"]({})["active_seconds"] == 15
+        invalid = await cfg.options.async_configure(options["flow_id"], {"active_seconds": 15.5})
+        assert invalid["errors"] == {"active_seconds": "whole_seconds"}
+        session.data.update(
+            {
+                "VCU:0x55": "5f00",
+                "BMS1:0x8D": "38ff",
+                "BMS1:0x02": b"BATTERY0000001".hex(),
+                "BMS2:0x02": b"BATTERY0000002".hex(),
+                "BMS2:0x8C": "d914",
+            }
+        )
+        updated = await cfg.options.async_configure(
+            options["flow_id"],
+            {
+                "charge_sign": "negative",
+                "second_battery": True,
+                "active_seconds": 90,
+                "detail_seconds": 7200,
+                "parked_seconds": 0,
+            },
+        )
+        assert updated["type"] == "create_entry"
+        await hass.async_block_till_done()
+        assert entry.runtime_data is not coord
+        assert entry.runtime_data.options["active_seconds"] == 90
+        assert entry.runtime_data.update_interval.total_seconds() == 90
+        assert entry.runtime_data.options["parked_seconds"] == 0
+        assert entry.runtime_data.options["detail_seconds"] == 7200
+        entities = er.async_entries_for_config_entry(registry, entry.entry_id)
+        extended = {e.unique_id.removeprefix(SERIAL + "_"): e.entity_id for e in entities}
+        assert len(extended) == 142
+        assert hass.states.get(extended["charging"]).state == "on"
+        assert float(hass.states.get(extended["charge_power"]).state) == 106.74
+        assert float(hass.states.get(extended["bms2_rbmsvolt"]).state) == 53.37
+        again = await cfg.flow.async_init(
+            DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id}
+        )
+        assert provision.await_count == 1
+        result = await finish_pair(again)
+        assert result["reason"] == "reconfigure_successful"
+        await hass.async_block_till_done()
+        assert entry.runtime_data.key == bytes(reversed(range(16)))
+        # A configured GT3 D stays registered while a second scooter appears later.
+        manual = await cfg.flow.async_init(DOMAIN, context={"source": "user"})
+        assert manual["step_id"] == "empty"
+        f3_serial = "1EFDA1234A5678"
+        f3_address = "C0:FF:EE:00:00:02"
+        f3_radio = SimpleNamespace(name=f3_serial, address=f3_address)
+        second_info = SimpleNamespace(
+            **(vars(info) | {"name": f3_serial, "device": f3_radio, "address": f3_address})
+        )
+        sightings.return_value = [info, second_info]
+        found = await cfg.flow.async_configure(manual["flow_id"], retry.copy())
+        assert found["step_id"] == "user"
+        auth = await cfg.flow.async_configure(found["flow_id"], {"address": f3_address})
+        assert auth["description_placeholders"]["model"] == "Ninebot F3 / F3 Pro"
+        session.serial = f3_serial
+        resolve.return_value = f3_radio
+        latest.return_value = second_info
+        result = await finish_pair(auth)
+        assert [c.args[-1] for c in provision.await_args_list] == ["gen2", "gen2", "gen3"]
+        assert result["type"] == "create_entry"
+        second = result["result"]
+        await hass.async_block_till_done()
+        assert second.data["generation"] == "gen3" and second.data["profile"] == "f3"
+        assert second.runtime_data.data["bms1_rbmssoc"] == 95
+        assert entry.runtime_data.model.key == "gt3_d" and entry.unique_id == SERIAL
+        assert await cfg.async_unload(second.entry_id)
+        assert await cfg.async_unload(entry.entry_id)
+        assert len(subscriptions) == 8 and all(cb.called for cb in subscriptions)
+    finally:
+        await hass.async_stop(force=True)
+
+
+@asynccontextmanager
+async def pairing_home(tmp_path, monkeypatch, scooter):
+    """Only the radio and HA's Bluetooth cache are simulated."""
+    shutil.copytree(Path(__file__).parents[1] / "custom_components", tmp_path / "custom_components")
+    hass = HomeAssistant(str(tmp_path))
+    loader.async_setup(hass)
+    hass.config.skip_pip = True
+    hass.config_entries = config_entries.ConfigEntries(hass, {})
+    await loader.async_get_custom_components(hass)
+    assert await bootstrap.async_load_base_functionality(hass)
+    hass.config.components.update({"bluetooth_adapters", "bluetooth"})
+    info = SimpleNamespace(
+        name=SERIAL, address=ADDRESS, connectable=True, device=RADIO, rssi=-66, time=monotonic()
+    )
+    monkeypatch.setattr(bluetooth, "async_last_service_info", Mock(return_value=info))
+    monkeypatch.setattr(bluetooth, "async_ble_device_from_address", Mock(return_value=RADIO))
+    monkeypatch.setattr(bluetooth, "async_register_callback", Mock(return_value=Mock()))
+    monkeypatch.setattr(bluetooth, "async_track_unavailable", Mock(return_value=Mock()))
+    monkeypatch.setattr(pairing, "establish_connection", scooter.connect)
+    monkeypatch.setattr(library, "establish_connection", scooter.connect)
+    monkeypatch.setattr(pairing, "CONFIRM_SECONDS", 0.05)
+    monkeypatch.setattr(pairing_flow, "RECONNECT_DELAY", 0)
+    try:
+        flow = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": "bluetooth"}, data=info
+        )
+        yield hass, flow["flow_id"]
+    finally:
+        await hass.async_stop(force=True)
+
+
+def simulated_scooter(**kwargs):
+    registers = {}
+    for token, value in FIXTURE.items():
+        board, index = token.split(":")
+        registers[protocol.ADDRESS[board], int(index, 16)] = value
+    return FakeScooter(SERIAL, registers, **kwargs)
+
+
+async def attempt(hass, flow_id):
+    await hass.config_entries.flow.async_configure(flow_id, {"confirm": True})
+    await hass.async_block_till_done()
+    return await hass.config_entries.flow.async_configure(flow_id)
+
+
+def summary(caplog):
+    return [r.getMessage() for r in caplog.records if "Pairing attempt=" in r.getMessage()][-1]
+
+
+def assert_private(caplog, scooter):
+    secrets = [SERIAL, ADDRESS, SERIAL.encode().hex(), scooter.auth.hex(), str(scooter.auth)]
+    secrets += [key.hex() for key in scooter.offered] + [str(key) for key in scooter.offered]
+    assert all(secret not in caplog.text for secret in secrets)
+
+
+@pytest.mark.asyncio
+async def test_observed_timeout_reports_the_reconnect_failure(tmp_path, monkeypatch, caplog):
+    """No pending reply, no confirmation, then a login reply that fails validation."""
+    caplog.set_level(logging.DEBUG, logger="custom_components.ha_ninebot_x3")
+    scooter = simulated_scooter()
+    scooter.on_password = "silent"
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        failed = await attempt(hass, flow_id)
+        assert failed["errors"] == {"base": "pair_reconnect_protocol"}
+        line = summary(caplog)
+        for part in (
+            "result=pair_reconnect_protocol stage=login_auth_check error=ProtocolError",
+            "fault=validation_failed",
+            "confirmation=missing pending=0 link_loss=none reconnect_lookups=1",
+            "stored_password=yes/yes login_reply=session write_limit=244",
+            "button_wait:0/0/0/0",
+            "login_auth:1/1/0/0",
+        ):
+            assert part in line
+        assert not hass.config_entries.async_entries(DOMAIN)
+        assert [link.commands for link in scooter.links] == [
+            [CMD_PRE_COMM, CMD_SET_PWD],
+            [CMD_PRE_COMM, CMD_AUTH],
+        ]
+        # A manual retry needs new consent and uses a fresh password.
+        scooter.on_password = "confirm"
+        assert (await attempt(hass, flow_id))["type"] == "create_entry"
+        assert len(set(scooter.offered)) == len(scooter.offered) == 2
+        assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["confirm", "lost_ack"])
+async def test_paired_entry_polls_without_another_password(tmp_path, monkeypatch, caplog, mode):
+    caplog.set_level(logging.DEBUG, logger="custom_components.ha_ninebot_x3")
+    scooter = simulated_scooter()
+    scooter.on_password = mode
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        created = await attempt(hass, flow_id)
+        assert created["type"] == "create_entry"
+        entry = created["result"]
+        assert entry.data["password"] == scooter.offered[0].hex()
+        await hass.async_block_till_done()
+        states = er.async_get(hass).entities.get_entries_for_config_entry_id(entry.entry_id)
+        battery = next(e for e in states if e.unique_id.endswith("bms1_rbmssoc"))
+        assert 0 <= float(hass.states.get(battery.entity_id).state) <= 100
+        links = len(scooter.links)
+        entry.runtime_data._due = 0
+        await entry.runtime_data.async_refresh()
+        assert len(scooter.links) == links + 1
+        assert entry.runtime_data.data["status"] == "ok"
+        assert len(scooter.offered) == 1
+        # Password and login frames always fit in one write on this link.
+        assert all(link.writes[1] in (27, 29) for link in scooter.links)
+        assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "mode,login,error,links",
+    [
+        ("reject", None, "pair_rejected", 1),
+        ("drop", None, "pair_reconnect_protocol", 2),
+        ("lost_ack", "rejected", "pair_reconnect_rejected", 2),
+        ("lost_ack", "unexpected_command", "pair_reconnect_protocol", 2),
+        ("lost_ack", "no_reading", "pair_reconnect_no_reading", 2),
+        ("lost_ack", "drop", "pair_reconnect_failed", 2),
+        ("confirm", "unexpected_command", "pair_verify_protocol", 2),
+        ("confirm", "drop", "pair_verify_failed", 2),
+        ("confirm", "rejected", "pair_rejected", 2),
+    ],
+)
+async def test_failed_pairing_never_saves(tmp_path, monkeypatch, caplog, mode, login, error, links):
+    caplog.set_level(logging.DEBUG, logger="custom_components.ha_ninebot_x3")
+    monkeypatch.setattr("scootscoot.handshake.AUTH_TIMEOUT", 0.02)
+    scooter = simulated_scooter()
+    scooter.on_password = mode
+    if login == "no_reading":
+        scooter.registers = {}
+    elif login:
+        scooter.on_login = login
+        if mode == "confirm":
+            # The first link confirms and logs in. Only the verification fails.
+            connect = scooter.connect
+            scooter.on_login = None
+
+            async def second_link(*args, **kwargs):
+                if scooter.links:
+                    scooter.on_login = login
+                return await connect(*args, **kwargs)
+
+            scooter.connect = second_link
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        failed = await attempt(hass, flow_id)
+        assert failed["errors"] == {"base": error}
+        assert not hass.config_entries.async_entries(DOMAIN)
+        assert len(scooter.offered) == 1 and len(scooter.links) == links
+        assert not any(link.is_connected for link in scooter.links)
+        if mode == "drop":
+            assert "link_loss=button_wait@" in summary(caplog) or "link_loss=set_pwd_send@" in (
+                summary(caplog)
+            )
+        if login == "drop":
+            assert "link_loss=login_auth@" in summary(caplog)
+        assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+async def test_cancelled_pairing_releases_the_link(tmp_path, monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG, logger="custom_components.ha_ninebot_x3")
+    scooter = simulated_scooter()
+    scooter.on_password = "pending"
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        monkeypatch.setattr(pairing, "CONFIRM_SECONDS", 30)
+        await hass.config_entries.flow.async_configure(flow_id, {"confirm": True})
+        await asyncio.wait_for(scooter.asked.wait(), 5)
+        hass.config_entries.flow.async_abort(flow_id)
+        await hass.async_block_till_done()
+        assert len(scooter.links) == 1 and not scooter.links[0].is_connected
+        assert not hass.config_entries.async_entries(DOMAIN)
+        assert not hass.data[f"{DOMAIN}_pairing"]
+        assert "result=cancelled" in summary(caplog) and "set_pwd_send:1/1/0/0" in summary(caplog)
+        assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("write_size,paired", [(244, True), (20, False)])
+async def test_split_frames_on_linux(tmp_path, monkeypatch, caplog, write_size, paired):
+    """Model the hypothesis that the scooter ignores split password frames."""
+    scooter = simulated_scooter(write_size=write_size)
+    scooter.whole_frames = True
+    monkeypatch.setattr("scootscoot.handshake.AUTH_TIMEOUT", 0.02)
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        result = await attempt(hass, flow_id)
+        assert (result["type"] == "create_entry") is paired
+        if not paired:
+            assert result["errors"] == {"base": "pair_password_kept"}
+            assert "write_limit=20" in summary(caplog)
+            assert "set_pwd_send:1/2" in summary(caplog)
+            assert "fault=no_reply" in summary(caplog)
+
+
+@pytest.mark.asyncio
+async def test_scooter_keeps_its_previous_password(tmp_path, monkeypatch, caplog):
+    """Replay the GT3 D test of 22 December: every frame sent whole, two silent steps."""
+    monkeypatch.setattr("scootscoot.handshake.AUTH_TIMEOUT", 0.02)
+    scooter = simulated_scooter(write_size=248)
+    scooter.on_password = scooter.on_login = "silent"
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        failed = await attempt(hass, flow_id)
+        assert failed["errors"] == {"base": "pair_password_kept"}
+        line = summary(caplog)
+        for part in (
+            "stage=login_auth error=HandshakeFailed cause=TimeoutError fault=no_reply",
+            "stored_password=yes/yes login_reply=none write_limit=248",
+            "tx=[pre_comm_send:1/1,set_pwd_send:1/1,login_greeting:1/1,login_auth:3/3]",
+            "button_wait:0/0/0/0,login_greeting:3/1/0/0,login_auth:0/0/0/0",
+        ):
+            assert part in line
+        assert len(scooter.offered) == 1
+        assert not hass.config_entries.async_entries(DOMAIN)
+        assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["confirm", "pending"])
+async def test_ignored_request_is_repeated_with_the_same_password(
+    tmp_path, monkeypatch, caplog, mode
+):
+    """Repeat while the scooter is silent. Stop as soon as it asks for the button."""
+    scooter = simulated_scooter()
+    scooter.on_password = mode
+    scooter.on_login = "silent" if mode == "pending" else None
+    scooter.ignored_requests = 2
+    monkeypatch.setattr("scootscoot.handshake.AUTH_TIMEOUT", 0.02)
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        monkeypatch.setattr(pairing, "RESEND_SECONDS", 0.02)
+        monkeypatch.setattr(pairing, "CONFIRM_SECONDS", 0.5)
+        result = await attempt(hass, flow_id)
+        assert scooter.links[0].commands.count(CMD_SET_PWD) == 3
+        assert len(scooter.offered) == 1
+        assert all(CMD_SET_PWD not in link.commands for link in scooter.links[1:])
+        if mode == "confirm":
+            assert result["type"] == "create_entry"
+            assert result["result"].data["password"] == scooter.offered[0].hex()
+        else:
+            assert "pending=1" in summary(caplog)
+            assert "button_wait:2/2" in summary(caplog)
+        assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+async def test_link_loss_while_repeating_still_verifies(tmp_path, monkeypatch, caplog):
+    scooter = simulated_scooter()
+    scooter.on_password = "lost_ack"
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        monkeypatch.setattr(pairing, "RESEND_SECONDS", 0.05)
+        monkeypatch.setattr(pairing, "CONFIRM_SECONDS", 30)
+        await hass.config_entries.flow.async_configure(flow_id, {"confirm": True})
+        await asyncio.wait_for(scooter.asked.wait(), 5)
+        await scooter.links[0].disconnect()
+        await hass.async_block_till_done()
+        result = await hass.config_entries.flow.async_configure(flow_id)
+        assert result["type"] == "create_entry"
+        assert result["result"].data["password"] == scooter.offered[0].hex()

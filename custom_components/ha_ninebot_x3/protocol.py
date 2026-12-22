@@ -1,0 +1,174 @@
+"""One encrypted, read-only client per poll. HA owns discovery and proxy routing."""
+
+import asyncio
+import re
+from dataclasses import dataclass
+
+import scootscoot as sc
+
+from .link import Scooter
+from .pairing_log import PairingTrace
+from .profiles import GT3_D, SERIAL, identify
+from .registers import SECOND, decode, derived, unpack
+
+ADDRESS = {"VCU": 0x16, "BMS1": 0x07, "BMS2": 0x06, "BLE": 0x04, "TFT": 0x23}
+
+
+class NoMeasurements(Exception):
+    """Authentication finished but no primary measurement was usable."""
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    fast: dict
+    detail: dict | None
+    secondary: bool | None
+
+
+def client(device, name, key, model=None, generation=None, *, trace=None):
+    model = model or identify(name)
+    if not model or not SERIAL.fullmatch(name):
+        raise ValueError("Invalid vehicle name")
+    return Scooter(
+        device,
+        model.transport(generation or model.generation),
+        sc.Credentials(password=key),
+        device_name=name,
+        connect_timeout=18,
+        read_timeout=2,
+        trace=trace,
+    )
+
+
+async def validate(
+    device, name, key, model=GT3_D, generation=None, *, trace: PairingTrace | None = None
+):
+    """Prove this credential with a genuine telemetry response. No registration."""
+    trace = trace or PairingTrace()
+    async with asyncio.timeout(45):
+        async with client(device, name, key, model, generation, trace=trace).session() as session:
+            trace.step("verify_identity")
+            ensure_target(session, name)
+            for board, field, index, size in model.basic:
+                if field not in {"rBattery", "rBMSVolt", "rBmsSOC"}:
+                    continue
+                targets = (ADDRESS[board],)
+                if model.key == "max_g3" and board == "BMS1":
+                    targets = (0x07, 0x22)
+                for address in targets:
+                    if field == "rBattery":
+                        trace.step("read_vcu_battery")
+                    elif field == "rBMSVolt":
+                        trace.step("read_bms_voltage")
+                    else:
+                        trace.step("read_bms_soc")
+                    raw = await session.read_raw(address, index, size)
+                    if (
+                        raw is not None
+                        and len(raw) == size
+                        and unpack(board, field, raw, cells=model.cells)
+                    ):
+                        trace.step("reading_verified")
+                        return
+                    trace.step("response_missing" if raw is None else "response_invalid")
+    raise NoMeasurements
+
+
+def ensure_target(session, name):
+    if session.serial != name:
+        raise NoMeasurements
+
+
+async def second_battery(read):
+    # Seriennummern dienen nur dem flüchtigen Vergleich.
+    ids = []
+    for board in ("BMS1", "BMS2"):
+        data = await read(board, 0x02, 14)
+        sn = (data or b"").rstrip(b"\0 ")
+        if not re.fullmatch(rb"[!-~]{5,14}", sn) or not sn.strip(b"0") or not re.search(rb"\d", sn):
+            return False
+        ids.append(sn)
+    if ids[0] == ids[1]:
+        return False
+    data = await read("BMS2", 0x8C, 2)
+    return bool(data and decode("rBMSVolt", data)[0] is not None)
+
+
+async def read_vehicle(
+    device, name, key, *, full, secondary, charge_sign, model=GT3_D, generation=None
+):
+    async with asyncio.timeout(95 if full else 60):
+        async with client(device, name, key, model, generation).session() as session:
+            ensure_target(session, name)
+            return await read_session(
+                session, full=full, secondary=secondary, charge_sign=charge_sign, model=model
+            )
+
+
+async def read_session(session, *, full, secondary, charge_sign, model=GT3_D):
+    """Share raw blocks, retry core timeouts and verify transient VCU results."""
+    addresses = ADDRESS.copy()
+    cache = {}
+    if model.key == "max_g3":
+        # MAX G3 firmware can route the same BMS registers through 0x22.
+        for address in (0x07, 0x22):
+            voltage = await session.read_raw(address, 0x8C, 2)
+            if voltage and len(voltage) == 2 and decode("rBMSVolt", voltage)[0] is not None:
+                addresses["BMS1"] = address
+                cache[("BMS1", 0x8C, 2)] = voltage
+                break
+    misses = {}
+
+    async def read(board, index, size, attempts=1):
+        token = (board, index, size)
+        if token not in cache:
+            raw = None
+            if misses.get(board, 0) < 3:
+                for _ in range(attempts):
+                    raw = await session.read_raw(addresses[board], index, size)
+                    if raw is not None and len(raw) == size:
+                        break
+                    raw = None
+                misses[board] = 0 if raw is not None else misses.get(board, 0) + 1
+            cache[token] = raw
+        return cache[token]
+
+    async def block(specs, attempts=1):
+        values = {}
+        for board, field, index, size in specs:
+            raw = await read(board, index, size, attempts)
+            values.update(unpack(board, field, raw, cells=model.cells))
+        return values
+
+    fast = await block(model.basic, 2)
+    if not any(
+        k in fast for k in ("vcu_rbattery", "vcu_rmileage", "bms1_rbmsvolt", "bms1_rbmssoc")
+    ):
+        raise NoMeasurements
+    # Immediately after connection, the VCU can briefly report code 10 and
+    # a different state of charge. Retain the first code, then sample again.
+    if "vcu_rerrorcode" in fast:
+        fast["first_error_code"] = fast["vcu_rerrorcode"]
+    if fast.get("vcu_rerrorcode") or (
+        "vcu_rbattery" in fast
+        and "bms1_rbmssoc" in fast
+        and abs(fast["vcu_rbattery"] - fast["bms1_rbmssoc"]) > 5
+    ):
+        await asyncio.sleep(2)
+        verify = [
+            spec for spec in model.basic if spec[1] in {"rBattery", "rLeftMileage", "rErrorCode"}
+        ]
+        for board, _, index, size in verify:
+            cache.pop((board, index, size), None)
+        fast.update(await block(verify))
+    detail = None
+    detected = None
+    if full:
+        detail = await block(model.extra)
+    if secondary and model.key == "gt3_d":
+        # Never publish a mirrored primary BMS as a second battery.
+        detected = await second_battery(read)
+        if detected:
+            fast.update(await block(SECOND))
+    fast.update(derived(fast, charge_sign))
+    return Snapshot(fast, detail, detected)

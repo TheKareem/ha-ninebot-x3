@@ -1,0 +1,229 @@
+"""Check the X3 read plans and the reliability of derived sensors."""
+
+import json
+import struct
+from pathlib import Path
+from unittest.mock import AsyncMock
+
+import pytest
+from test_integration import SERIAL, Session
+
+from custom_components.ha_ninebot_x3 import protocol
+from custom_components.ha_ninebot_x3.binary_sensor import FLAGS
+from custom_components.ha_ninebot_x3.profiles import MODELS, NAME, PREFIXES, entry_model, identify
+from custom_components.ha_ninebot_x3.registers import derived, unpack
+from custom_components.ha_ninebot_x3.sensor import MAIN, SECONDARY, descriptions_for
+
+ROOT = Path(__file__).parents[1] / "custom_components" / "ha_ninebot_x3"
+
+
+def test_device_validation():
+    assert NAME.fullmatch(SERIAL)
+    assert NAME.fullmatch("03SDG1234A1234")
+    assert not NAME.fullmatch("03SDH1")
+    assert not NAME.fullmatch("03ABC1234A1234")
+    with pytest.raises(protocol.NoMeasurements):
+        protocol.ensure_target(Session(), "03SDG1234A1234")
+
+
+def test_partial_arrays():
+    cells = unpack("BMS1", "rBmsCellVolFrequence", struct.pack("<13H", *([4100] * 12 + [65535])))
+    assert len(cells) == 12 and cells["cell_12"] == 4.1
+    assert "cell_delta" not in cells and "cell_sum" not in cells
+    probes = unpack(
+        "BMS1", "rBmsTempFrequence", struct.pack("<8H", 17, 0, 20, 255, 19, 17, 22, 255)
+    )
+    assert "probe_4" not in probes and "probe_8" not in probes
+    assert probes["temp_min"] == 0 and probes["temp_max"] == 22
+    assert unpack("BMS1", "rBmsSOC", bytes([101, 0])) == {}
+    assert unpack("BMS1", "rBMSVolt", bytes([0, 0])) == {}
+    assert unpack("BMS1", "rBMSCur", struct.pack("<h", -350)) == {"bms1_rbmscur": -3.5}
+
+
+def test_charge_direction():
+    values = {"vcu_rspeed": 0, "bms1_rbmsvolt": 51, "bms1_rbmscur": -2}
+    assert derived(values, "unknown") == {"bms1_power": -102}
+    assert derived(values, "negative")["charge_power"] == 102
+    assert derived(values, "positive")["charging"] is False
+    assert "charging" not in derived(values | {"vcu_rspeed": 1}, "negative")
+    assert derived({"bms1_rbmscur": 0}, "positive") == {}
+
+
+@pytest.mark.asyncio
+async def test_transient_vcu_and_missing_data(monkeypatch):
+    session = Session()
+    session.data["BMS1:0xA0"] = "0001"
+    values = iter([10, 0])
+    original = session.read_raw
+
+    async def read(board, index, size):
+        if board == 0x16 and index == 0x58:
+            return next(values).to_bytes(2, "little")
+        return await original(board, index, size)
+
+    session.read_raw = read
+    monkeypatch.setattr(protocol.asyncio, "sleep", AsyncMock())
+    snapshot = await protocol.read_session(
+        session, full=True, secondary=False, charge_sign="unknown"
+    )
+    assert snapshot.fast["first_error_code"] == 10
+    assert snapshot.fast["vcu_rerrorcode"] == 0 and snapshot.fast["fault"] is False
+    assert "cell_min" not in snapshot.fast
+    assert "tft_rtftv" not in snapshot.detail
+    assert session.calls.count("BMS1:0xA0") == 2
+    assert session.calls.count("VCU:0x31") == 1
+    assert not any(token.startswith("BMS2") for token in session.calls)
+
+
+@pytest.mark.asyncio
+async def test_silent_boards():
+    session = Session()
+    session.data = {}
+    with pytest.raises(protocol.NoMeasurements):
+        await protocol.read_session(session, full=False, secondary=False, charge_sign="unknown")
+    assert len(session.calls) == 12
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "mirror,valid_voltage,confirmed",
+    [(True, True, False), (False, False, False), (False, True, True)],
+)
+async def test_second_pack(mirror, valid_voltage, confirmed):
+    session = Session()
+    session.data["VCU:0x55"] = "5f00"
+    session.data["BMS1:0x02"] = b"BATTERY0000001".hex()
+    session.data["BMS2:0x02"] = (b"BATTERY0000001" if mirror else b"BATTERY0000002").hex()
+    session.data["BMS2:0x8C"] = "d914" if valid_voltage else "0000"
+    snapshot = await protocol.read_session(
+        session, full=False, secondary=True, charge_sign="unknown"
+    )
+    assert snapshot.secondary is confirmed
+    assert ("bms2_rbmsvolt" in snapshot.fast) is confirmed
+    assert "BATTERY" not in str(snapshot)
+
+
+def test_translations_and_metadata():
+    keys = [d.key for d in (*MAIN, *SECONDARY)] + ["charge_power"]
+    keys.extend(f"cell_{i:02}" for i in range(14, 21))
+    assert len(set(keys)) == len(keys)
+    for name in ("strings.json", "translations/en.json", "translations/de.json"):
+        translation = json.loads((ROOT / name).read_text())
+        assert translation["title"] == "ha-ninebot-x3"
+        content = translation["entity"]
+        assert set(content["sensor"]) == set(keys)
+        assert set(content["binary_sensor"]) == set(FLAGS)
+        assert set(content["button"]) == {"refresh"}
+    assert (ROOT / "strings.json").read_bytes() == (ROOT / "translations/en.json").read_bytes()
+    manifest = json.loads((ROOT / "manifest.json").read_text())
+    assert manifest["domain"] == ROOT.name == "ha_ninebot_x3"
+    assert (ROOT / "brand" / "icon.png").is_file()
+    hacs = json.loads((ROOT.parents[1] / "hacs.json").read_text())
+    assert manifest["name"] == hacs["name"] == "ha-ninebot-x3"
+    # Keep the integration at 1.0 until the maintainer requests a version change.
+    assert manifest["version"] == "1.0.0"
+    assert {item["local_name"] for item in manifest["bluetooth"] if "local_name" in item} == {
+        p + "*" for p in PREFIXES
+    }
+
+
+@pytest.mark.parametrize("prefix,key", [(prefix, model.key) for prefix, model in PREFIXES.items()])
+def test_models(prefix, key):
+    model = identify(prefix + "A1234A1234")
+    assert model.key == key
+    desc = descriptions_for(model)
+    assert len({d.key for d in desc}) == len(desc)
+    assert sum(d.key.startswith("cell_") and d.key[-2:].isnumeric() for d in desc) == model.cells
+    assert model.transport("gen3").crypto.label == "enc2-gen3"
+    assert model.transport("gen2").crypto.label == "enc2-gen2"
+
+
+@pytest.mark.asyncio
+async def test_pro_pack():
+    session = Session()
+    session.data["VCU:0x55"] = "5f00"
+    session.data["BMS1:0x8C"] = struct.pack("<H", 8000).hex()
+    session.data["BMS1:0xA0"] = struct.pack("<20H", *([4000] * 19 + [4002])).hex()
+    data = await protocol.read_session(
+        session, full=True, secondary=True, charge_sign="unknown", model=MODELS["gt3_pro"]
+    )
+    assert data.fast["cell_20"] == 4.002 and data.fast["cell_delta"] == 2
+    assert data.fast["bms1_rbmsvolt"] == 80
+    assert "BMS2:0x02" not in session.calls and "TFT:0x01" not in session.calls
+    assert unpack("BMS1", "rBMSVolt", struct.pack("<H", 8000)) == {}
+
+
+def test_entry_uses_selected_profile():
+    from types import SimpleNamespace
+
+    for key, model in MODELS.items():
+        assert entry_model(SimpleNamespace(data={"profile": key})) is model
+
+
+@pytest.mark.asyncio
+async def test_max_g3_other_bms_address():
+    session = Session()
+    session.data["VCU:0x55"] = "5f00"
+    read = session.read_raw
+
+    async def mapped(board, index, size):
+        if board == 7:
+            assert index == 0x8C
+            return None
+        return await read(7 if board == 0x22 else board, index, size)
+
+    session.read_raw = mapped
+    data = await protocol.read_session(
+        session, full=True, secondary=False, charge_sign="unknown", model=MODELS["max_g3"]
+    )
+    assert data.fast["bms1_rbmsvolt"] == 53.37
+    assert data.fast["cell_delta"] == 2
+
+
+@pytest.mark.asyncio
+async def test_e3_only_reads_bms():
+    session = Session()
+    data = await protocol.read_session(
+        session, full=True, secondary=True, charge_sign="positive", model=MODELS["e3"]
+    )
+    assert all(call.startswith("BMS1:") for call in session.calls)
+    assert "cell_min" not in data.fast and "charging" not in data.fast
+    assert data.fast["bms1_rbmssoc"] == 95
+
+
+def test_unrecognized_serial_needs_manual_selection_and_ble_hints():
+    from types import SimpleNamespace
+
+    from custom_components.ha_ninebot_x3.discovery import inspect_advertisements
+
+    info = SimpleNamespace(
+        name="1XYZG1234A1234", device=SimpleNamespace(name=None), connectable=True
+    )
+    assert inspect_advertisements(info).name is None
+    info.manufacturer_data = {16974: b""}
+    assert not inspect_advertisements(info).strong_hint
+    assert inspect_advertisements(info).name == info.name
+
+
+@pytest.mark.parametrize("name", ["03SDH", "03SDH1234", "03sdh1234"])
+def test_shortened_name_is_only_a_hint(name):
+    from types import SimpleNamespace
+
+    from custom_components.ha_ninebot_x3.discovery import inspect_advertisements
+
+    info = SimpleNamespace(name=name, device=SimpleNamespace(name=None))
+    result = inspect_advertisements(info)
+    assert result.hint and not result.strong_hint and result.name is None
+
+
+def test_prefer_full_scan_response_to_short_name():
+    from types import SimpleNamespace
+
+    from custom_components.ha_ninebot_x3.discovery import inspect_advertisements
+
+    info = SimpleNamespace(
+        name="03SDH1234A00",
+        device=SimpleNamespace(name=None),
+        advertisement=SimpleNamespace(local_name="03sdh1234a0001"),
+    )
+    assert inspect_advertisements(info).name == "03SDH1234A0001"
