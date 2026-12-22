@@ -15,7 +15,6 @@ from homeassistant.helpers import selector
 
 from .const import DOMAIN
 from .discovery import sighting
-from .migration import MIGRATE_FROM, legacy_entries
 from .pairing_flow import PairingFlow
 from .polling import interval_errors, intervals, polling_fields, polling_options
 from .profiles import MODELS, SERIAL, entry_model, identify
@@ -63,34 +62,7 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
         self._address = address
         await self.async_set_unique_id(name, raise_on_progress=not manual)
         self._abort_if_unique_id_configured(updates=None if manual else {CONF_ADDRESS: address})
-        previous = next((e for e in legacy_entries(self.hass) if e.unique_id == name), None)
-        if previous is not None:
-            self._previous_id = previous.entry_id
-            return await self.async_step_migrate()
         return await self.async_step_model()
-
-    def _previous_entry(self):
-        return next(
-            (
-                e
-                for e in legacy_entries(self.hass)
-                if e.entry_id == self._previous_id and e.unique_id == self._name
-            ),
-            None,
-        )
-
-    async def async_step_migrate(self, user_input=None):
-        previous = self._previous_entry()
-        if previous is None:
-            return self.async_abort(reason="migration_missing")
-        if user_input is None:
-            return self.async_show_form(
-                step_id="migrate",
-                data_schema=vol.Schema({}),
-                description_placeholders={"suffix": self._name[-4:]},
-            )
-        self._abort_if_unique_id_configured()
-        return await self._guide("migrate", None, self._name, self._address, entry_model(previous))
 
     def _available(self):
         configured = self._async_current_ids(include_ignore=False)
@@ -109,12 +81,6 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
                 kind = "Ninebot X3?" if seen.vendor or seen.prefix else "BLE UART?"
                 self._hints[info.address] = f"{kind} · {info.address} ({info.rssi} dBm)"
                 found[info.address] = None
-        for entry in legacy_entries(self.hass):
-            if entry.unique_id not in configured and entry.unique_id not in found.values():
-                address = entry.data[CONF_ADDRESS]
-                if not found.get(address):
-                    found[address] = entry.unique_id
-                    self._hints.pop(address, None)
         return found
 
     def _search_menu(self, step):
@@ -290,15 +256,6 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
                 reason="reauth_successful" if step == "reauth" else "reconfigure_successful",
             )
         self._abort_if_unique_id_configured()
-        if step == "migrate":
-            previous = self._previous_entry()
-            if previous is None:
-                return self.async_abort(reason="migration_missing")
-            return self.async_create_entry(
-                title=previous.title,
-                data={**data, MIGRATE_FROM: previous.entry_id},
-                options=self._setup_options,
-            )
         return self.async_create_entry(
             title=f"{selected.label} · {name[-4:]}", data=data, options=self._setup_options
         )

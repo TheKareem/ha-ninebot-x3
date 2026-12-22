@@ -26,10 +26,6 @@
           "manual": "Adresse und Seriennummer eingeben"
         }
       },
-      "migrate": {
-        "title": "Scooter · {suffix} übernehmen",
-        "description": "Die Übernahme behält Gerätenamen, Optionen und Entitäts-IDs bei. Schalte den Scooter ein. Im nächsten Schritt bestätigst du die Kopplung mit einem neuen Passwort. Der alte Eintrag wird erst nach erfolgreicher Einrichtung ersetzt."
-      },
       "manual": {
         "title": "Adresse und Seriennummer eingeben",
         "description": "Verwende die Bluetooth-Adresse aus Home Assistant → Einstellungen → Bluetooth → Advertisements und die vollständige Seriennummer vom Typenschild (BLE-Name). Die macOS-UUID funktioniert hier nicht. Prüfe die Adresse vor dem Fortfahren. Bei fehlendem Empfang kannst du die Eingabe erneut bestätigen.",
@@ -84,7 +80,6 @@
       "not_supported": "Kein verbindungsfähiger Ninebot X3 erkannt.",
       "reauth_successful": "Anmeldung erfolgreich.",
       "reconfigure_successful": "Zugang aktualisiert.",
-      "migration_missing": "Der bisherige Eintrag ist nicht mehr verfügbar. Starte die Einrichtung erneut.",
       "already_in_progress": "Die Einrichtung läuft bereits."
     },
     "progress": {

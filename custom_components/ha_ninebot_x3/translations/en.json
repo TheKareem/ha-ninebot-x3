@@ -26,10 +26,6 @@
           "manual": "Enter address and serial number"
         }
       },
-      "migrate": {
-        "title": "Transfer scooter · {suffix}",
-        "description": "Migration keeps your device name, options and entity IDs. Turn on the scooter. The next step asks you to confirm pairing with a new password. Home Assistant replaces the old entry after successful setup."
-      },
       "manual": {
         "title": "Enter address and serial number",
         "description": "Use the Bluetooth address from Home Assistant → Settings → Bluetooth → Advertisements and the full serial number from the scooter label (BLE name). A macOS UUID cannot be used. Verify the address before continuing. Submit again to retry if the scooter is out of range.",
@@ -84,7 +80,6 @@
       "not_supported": "No connectable Ninebot X3 detected.",
       "reauth_successful": "Authentication successful.",
       "reconfigure_successful": "Credentials updated.",
-      "migration_missing": "The previous entry is no longer available. Restart setup.",
       "already_in_progress": "Setup already in progress."
     },
     "progress": {

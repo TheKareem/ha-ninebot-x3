@@ -104,5 +104,4 @@ def identify(name):
 
 
 def entry_model(entry):
-    # The original release only admitted GT3 D scooters.
-    return MODELS[entry.data.get("profile", "gt3_d")]
+    return MODELS[entry.data["profile"]]

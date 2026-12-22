@@ -120,7 +120,8 @@ def test_translations_and_metadata():
     assert (ROOT / "brand" / "icon.png").is_file()
     hacs = json.loads((ROOT.parents[1] / "hacs.json").read_text())
     assert manifest["name"] == hacs["name"] == "ha-ninebot-x3"
-    assert manifest["version"] == "3.0.0"
+    # Keep the integration at 1.0 until the maintainer requests a version change.
+    assert manifest["version"] == "1.0.0"
     assert {item["local_name"] for item in manifest["bluetooth"] if "local_name" in item} == {
         p + "*" for p in PREFIXES
     }
@@ -152,10 +153,11 @@ async def test_pro_pack():
     assert unpack("BMS1", "rBMSVolt", struct.pack("<H", 8000)) == {}
 
 
-def test_legacy_entry():
+def test_entry_uses_selected_profile():
     from types import SimpleNamespace
 
-    assert entry_model(SimpleNamespace(data={})).key == "gt3_d"
+    for key, model in MODELS.items():
+        assert entry_model(SimpleNamespace(data={"profile": key})) is model
 
 
 @pytest.mark.asyncio

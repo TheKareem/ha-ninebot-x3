@@ -12,7 +12,7 @@ from custom_components.ha_ninebot_x3.polling import (
 
 
 def test_second_intervals():
-    options = polling_options({"parked_minutes": 0, "detail_minutes": 2, "detail_seconds": 55})
+    options = polling_options({"parked_seconds": 0, "detail_seconds": 55})
     schema = vol.Schema(polling_fields(options))
     assert intervals(schema({})) == {
         "parked_seconds": 0,

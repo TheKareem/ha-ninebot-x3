@@ -10,12 +10,7 @@ MAX_SECONDS = 86400
 
 
 def polling_options(options):
-    """Preserve old minute settings, including disabled parked polling."""
-    result = dict(options)
-    for base in ("parked", "detail"):
-        if (minutes := result.pop(f"{base}_minutes", None)) is not None:
-            result.setdefault(f"{base}_seconds", int(minutes * 60))
-    return {**DEFAULTS, **result}
+    return {**DEFAULTS, **options}
 
 
 def polling_fields(options):

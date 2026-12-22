@@ -26,8 +26,7 @@ class PairingFlow:
         self._model = model
         prior = entry.data.get("generation") if entry else None
         self._generation = prior if prior in ("gen2", "gen3") else model.generation
-        previous = self._previous_entry() if step == "migrate" else entry
-        self._setup_options = polling_options(previous.options if previous else {})
+        self._setup_options = polling_options(entry.options if entry else {})
         self._pair_error = None
         return await self.async_step_pair_guide()
 
@@ -44,8 +43,6 @@ class PairingFlow:
             if not user_input.get("confirm"):
                 errors["confirm"] = "consent_required"
             if not errors:
-                if self._pair_source == "migrate" and self._previous_entry() is None:
-                    return self.async_abort(reason="migration_missing")
                 if self._pair_entry is None:
                     self._abort_if_unique_id_configured()
                     self._async_abort_entries_match({CONF_ADDRESS: self._address})
