@@ -16,6 +16,7 @@ import pytest
 from fake_scooter import FakeScooter
 from homeassistant import bootstrap, config_entries, loader
 from homeassistant.components import bluetooth
+from homeassistant.components.sensor import async_rounded_state
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from scootscoot import client as library
@@ -222,6 +223,10 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         assert hass.states.get(lookup["bms1_rbmssoc"]).state == "95"
         assert hass.states.get(lookup["vcu_rbattery"]).state == "72"
         assert hass.states.get(lookup["cell_delta"]).state == "2"
+        for key in ("cell_01", "cell_13", "cell_min", "cell_max"):
+            state = hass.states.get(lookup[key])
+            shown = async_rounded_state(hass, state.entity_id, state)
+            assert shown == f"{float(state.state):.4f}"
         assert hass.states.get(lookup["fault"]).state == "off"
         assert hass.states.get(lookup["refresh"]).state != "unavailable"
         assert "password" not in json.dumps(
