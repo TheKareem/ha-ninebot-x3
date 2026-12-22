@@ -23,6 +23,7 @@ from .link import tune
 from .pairing_log import PairingTrace
 
 CONFIRM_SECONDS = 60
+RESEND_SECONDS = 2
 
 
 @dataclass(frozen=True)
@@ -95,8 +96,9 @@ async def pairing_link(device, profile, *, trace: PairingTrace | None = None):
         backend = getattr(client, "backend_id", None)
         if backend == "bluez_dbus":
             trace.step("connected_bluez")
-        elif backend in ("ESPHomeClient", "ESPHomeBleakClient", "esphome"):
-            trace.step("connected_esphome")
+        elif backend in ("partial", "ESPHomeClient"):
+            # HA names a proxy backend after the wrapper type, which is a partial for ESPHome.
+            trace.step("connected_proxy")
         else:
             trace.step("connected")
         trace.step("select_service")
@@ -137,15 +139,24 @@ def _reply(crypto, raw, board, command):
 
 
 async def _confirm(channel, crypto, board, sync, key, trace):
-    """Send once. The scooter can notify us asynchronously after a button press."""
+    """Repeat one password until the scooter reacts, then wait for the button.
+
+    The official app repeats the request every two seconds. The reference CLI waits
+    silently once a pending reply arrives. Every repeat carries this attempt's password.
+    """
     request = build_frame(board, CMD_SET_PWD, 0, key, sync2=sync)
     trace.step("set_pwd_send")
     await channel.send(crypto.encrypt(request))
     trace.step("button_wait", listen=True)
     try:
         async with asyncio.timeout(CONFIRM_SECONDS):
+            wait = RESEND_SECONDS
             while True:
-                raw = await channel.recv(CONFIRM_SECONDS)
+                try:
+                    raw = await channel.recv(wait)
+                except TimeoutError:
+                    await channel.send(crypto.encrypt(request))
+                    continue
                 reply = _reply(crypto, raw, board, CMD_SET_PWD)
                 if reply.index == 1:
                     trace.step("button_confirmed")
@@ -156,11 +167,15 @@ async def _confirm(channel, crypto, board, sync, key, trace):
                     trace.confirmation = "rejected"
                     raise sc.AuthenticationFailed("Pairing declined")
                 # Pending notifications never extend the original deadline.
+                wait = CONFIRM_SECONDS
                 trace.waiting()
     except TimeoutError:
         trace.step("button_timeout")
-        trace.confirmation = "missing"
-        return False
+    except sc.ConnectionFailed:
+        # The scooter may have stored the password before the link dropped.
+        trace.step("button_link_lost")
+    trace.confirmation = "missing"
+    return False
 
 
 async def negotiate(

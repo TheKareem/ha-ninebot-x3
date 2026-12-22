@@ -6,6 +6,7 @@ import logging
 import re
 import shutil
 from contextlib import asynccontextmanager
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import ANY, AsyncMock, Mock
@@ -493,3 +494,16 @@ def test_negotiated_write_size(mtu, characteristic, expected):
         mtu_size=mtu, services=SimpleNamespace(get_characteristic=lambda uuid: found)
     )
     assert link.write_limit(client, pairing.NORDIC_UART) == expected
+
+
+@pytest.mark.asyncio
+async def test_proxy_backend_is_recognized(monkeypatch):
+    client = Mock(backend_id=type(partial(object)).__name__, disconnect=AsyncMock())
+    monkeypatch.setattr(pairing, "establish_connection", AsyncMock(return_value=client))
+    monkeypatch.setattr(pairing, "select_transport", Mock(return_value=pairing.NORDIC_UART))
+    monkeypatch.setattr(
+        pairing, "BleTransport", Mock(return_value=Mock(start=AsyncMock(), stop=AsyncMock()))
+    )
+    trace = pairing_log.PairingTrace()
+    async with pairing.pairing_link(RADIO, GT3_D.transport("gen2"), trace=trace):
+        assert any(step.startswith("connected_proxy:") for step in trace.timeline)

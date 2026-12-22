@@ -12,7 +12,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from . import pairing, protocol
 from .const import DOMAIN
-from .pairing_log import PairingTrace
+from .pairing_log import PairingTrace, fault
 from .polling import interval_errors, intervals, polling_fields, polling_options
 
 RECONNECT_DELAY = 2
@@ -135,11 +135,11 @@ class PairingFlow:
             OSError,
             ValueError,
         ) as exc:
-            return trace.finish(self._pair_error_code(exc), exc)
+            return trace.finish(self._pair_error_code(exc, trace), exc)
         finally:
             active.difference_update((self._name, self._address))
 
-    def _pair_error_code(self, exc):
+    def _pair_error_code(self, exc, trace):
         if isinstance(exc, pairing.WrongScooter):
             return "pair_wrong_device"
         if isinstance(exc, (pairing.StorageFailure, HomeAssistantError)):
@@ -153,6 +153,9 @@ class PairingFlow:
                 return "pair_reconnect_no_reading"
             if isinstance(exc, sc.ProtocolError):
                 return "pair_reconnect_protocol"
+            if trace.password_flags["login"] == "yes" and fault(exc) == "no_reply":
+                # Greeting answered, login ignored: the scooter holds some other password.
+                return "pair_password_kept"
             return "pair_reconnect_rejected" if rejected else "pair_reconnect_failed"
         if isinstance(exc, protocol.NoMeasurements):
             return "pair_no_reading"
