@@ -83,15 +83,11 @@ MODELS = {
         GT3_D,
         ScooterModel("gt3", "Segway GT3", ("03SE",), 257, 13),
         ScooterModel("gt3_pro", "Segway GT3 Pro", ("03GG",), 257, 20),
-        ScooterModel(
-            "max_g3", "Ninebot MAX G3 / G3 Plus", ("1CGA", "1CGB", "1CGI"), 258, 13, "gen3"
-        ),
-        ScooterModel(
-            "f3", "Ninebot F3 / F3 Pro", ("1EFE", "1EFD", "1EFK", "1EFJ"), 259, 13, "gen3"
-        ),
-        ScooterModel("zt3_pro", "Segway ZT3 Pro", ("1K1E", "1K1D", "1K1I"), 256, 13, "gen3"),
-        ScooterModel("e3", "Ninebot E3 / E3 Pro", (), 261, 0, "gen3", 0x21),
-        ScooterModel("x3", "Ninebot X3", (), None, 0, "gen3"),
+        ScooterModel("max_g3", "Ninebot MAX G3 / G3 Plus", ("1CGA", "1CGB", "1CGI"), 258, 13),
+        ScooterModel("f3", "Ninebot F3 / F3 Pro", ("1EFE", "1EFD", "1EFK", "1EFJ"), 259, 13),
+        ScooterModel("zt3_pro", "Segway ZT3 Pro", ("1K1E", "1K1D", "1K1I"), 256, 13),
+        ScooterModel("e3", "Ninebot E3 / E3 Pro", (), 261, 0, ble=0x21),
+        ScooterModel("x3", "Ninebot X3", (), None, 0),
     )
 }
 PREFIXES = {prefix: m for m in MODELS.values() for prefix in m.prefixes}
