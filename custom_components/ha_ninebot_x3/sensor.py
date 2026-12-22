@@ -38,6 +38,7 @@ def describe(
     cumulative=False,
     icon=None,
     options=None,
+    precision=None,
 ):
     state_class = SC.TOTAL_INCREASING if cumulative else SC.MEASUREMENT if unit else None
     return SensorEntityDescription(
@@ -50,6 +51,7 @@ def describe(
         entity_registry_enabled_default=enabled,
         icon=icon,
         options=options,
+        suggested_display_precision=precision,
     )
 
 
@@ -91,15 +93,18 @@ def registers(specs):
 def descriptions_for(model):
     return (
         *registers(model.basic + model.extra),
-        *(describe(f"cell_{i:02}", "V", diagnostic=True) for i in range(1, model.cells + 1)),
+        *(
+            describe(f"cell_{i:02}", "V", diagnostic=True, precision=4)
+            for i in range(1, model.cells + 1)
+        ),
         *(
             describe(f"probe_{i}", "°C", diagnostic=True, enabled=i not in (4, 8))
             for i in range(1, 9)
         ),
         *(
             (
-                describe("cell_min", "V"),
-                describe("cell_max", "V"),
+                describe("cell_min", "V", precision=4),
+                describe("cell_max", "V", precision=4),
                 describe("cell_delta", "mV"),
                 describe("cell_sum", "V", diagnostic=True),
                 describe("cell_difference", "mV", diagnostic=True),
