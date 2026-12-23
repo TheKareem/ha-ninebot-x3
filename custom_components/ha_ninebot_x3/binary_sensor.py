@@ -19,7 +19,7 @@ FLAGS = {
     "maintenance": DC.PROBLEM,
     "charging": DC.BATTERY_CHARGING,
 }
-# Reported by the battery itself, so far only known from the GT3 D firmware.
+# Reported by the battery itself, for models with known firmware.
 REPORTED = {
     "discharging": None,
     "battery_protection": DC.PROBLEM,
@@ -29,10 +29,9 @@ REPORTED = {
 
 def flags_for(model, charge_sign):
     flags = dict(FLAGS)
-    if model.key != "gt3_d":
-        del flags["maintenance"]
-    if model.reports_status:
+    if model.known_firmware:
         return flags | REPORTED
+    del flags["maintenance"]
     if model.key == "e3":
         return {key: flags[key] for key in ("in_range", "last_poll_ok")}
     if charge_sign == "unknown":
@@ -41,7 +40,7 @@ def flags_for(model, charge_sign):
 
 
 def describe(key, dc, model):
-    reported = model.reports_status and key == "charging"
+    reported = model.known_firmware and key == "charging"
     return BinarySensorEntityDescription(
         key=key,
         translation_key="battery_charging" if reported else key,

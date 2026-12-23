@@ -48,9 +48,9 @@ OFF_BY_DEFAULT = {
     "rBmsCapacityThroughputLT",
     "rBmsEnergyThroughputLT",
 }
-# Proven by the GT3 D firmware: VCU 0x6B is the battery temperature and BMS 0x94 counts to
-# the charge limit. Other models are unverified and keep their names.
-GT3_D_NAMES = {
+# Proven by the firmware: VCU 0x6B is the battery temperature and BMS 0x94 counts to the
+# charge limit. Models with unknown firmware are unverified and keep their names.
+KNOWN_NAMES = {
     "vcu_rbodytemp": "vcu_battery_temperature",
     "bms1_rtimefull": "time_to_charge_limit",
 }
@@ -130,7 +130,7 @@ def registers(specs, names=None):
 
 def descriptions_for(model):
     return (
-        *registers(model.basic + model.extra, GT3_D_NAMES if model.key == "gt3_d" else None),
+        *registers(model.basic + model.extra, KNOWN_NAMES if model.known_firmware else None),
         *(
             describe(f"cell_{i:02}", "V", diagnostic=True, precision=3)
             for i in range(1, model.cells + 1)
@@ -174,7 +174,7 @@ SECONDARY = (*registers(SECOND), describe("bms2_power", "W"))
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = entry.runtime_data
     descriptions = list(descriptions_for(coordinator.model))
-    if coordinator.model.reports_status or (
+    if coordinator.model.known_firmware or (
         coordinator.model.key != "e3" and coordinator.options["charge_sign"] != "unknown"
     ):
         descriptions.append(describe("charge_power", "W"))

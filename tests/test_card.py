@@ -19,9 +19,9 @@ def test_card_uses_existing_sensors():
     assert set(re.findall(r"^  (\w+):", listed, re.M)) <= known
     used = re.findall(r"(?:state|show|measure|entities)[(.]\"?((?:vcu|bms1|temp|cell)_\w+)", SOURCE)
     assert used and set(used) <= known
-    # The ZT3 Pro provides everything shown on its picture.
+    # The ZT3 Pro provides the battery values shown on its picture.
     zt3 = {d.key for d in descriptions_for(MODELS["zt3_pro"])}
-    assert {"bms1_rbmssoc", "temp_max", "vcu_rbodytemp"} <= zt3
+    assert {"bms1_rbmssoc", "temp_max"} <= zt3
 
 
 def test_drawings_match_models():

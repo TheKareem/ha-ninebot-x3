@@ -12,6 +12,7 @@ from custom_components.ha_ninebot_x3 import protocol
 from custom_components.ha_ninebot_x3.binary_sensor import FLAGS, REPORTED, flags_for
 from custom_components.ha_ninebot_x3.profiles import MODELS, NAME, PREFIXES, entry_model, identify
 from custom_components.ha_ninebot_x3.registers import (
+    BATTERY_DETAILS,
     PROTECTION,
     battery_status,
     derived,
@@ -25,6 +26,7 @@ from custom_components.ha_ninebot_x3.sensor import (
     descriptions_for,
 )
 
+KNOWN = {"gt3_d", "max_g3", "f3", "zt3_pro"}
 ROOT = Path(__file__).parents[1] / "custom_components" / "ha_ninebot_x3"
 
 
@@ -58,9 +60,9 @@ def test_temperatures_below_zero():
     assert "probe_4" not in probes and "probe_8" not in probes
     minus_one = struct.pack("<h", -10)
     assert unpack("VCU", "rBodyTemp", minus_one, signed_temperatures=True) == {"vcu_rbodytemp": -1}
-    # The other models keep the reading that their testers confirmed.
+    # Models with unknown firmware keep the earlier reading.
     assert unpack("VCU", "rBodyTemp", minus_one) == {}
-    assert [key for key, m in MODELS.items() if m.signed_temperatures] == ["gt3_d"]
+    assert {key for key, m in MODELS.items() if m.known_firmware} == KNOWN
 
 
 def test_battery_temperature_name():
@@ -69,8 +71,8 @@ def test_battery_temperature_name():
             d.translation_key for d in descriptions_for(MODELS[model]) if d.key == "vcu_rbodytemp"
         )
 
-    assert name("gt3_d") == "vcu_battery_temperature"
-    assert name("zt3_pro") == name("f3") == name("max_g3") == "vcu_rbodytemp"
+    assert {name(key) for key in KNOWN} == {"vcu_battery_temperature"}
+    assert name("gt3") == name("gt3_pro") == name("x3") == "vcu_rbodytemp"
 
 
 def test_status_reported_by_the_battery():
@@ -112,6 +114,8 @@ def test_trip_and_battery_health_values():
     assert value("BMS1", "rMaxPower", 80) == 80
     assert value("BMS1", "rBmsRemainCapacityLT", 1960) == 19.6
     assert value("BMS1", "rBmsHealth", 98) == 98
+    # The firmware never goes below 80 % for these two.
+    assert value("BMS1", "rBmsHealth", 0) is value("BMS1", "rMaxPower", 0) is None
     assert value("BMS1", "rBmsCapacityThroughputLT", 61500, 4) == 61.5
     assert value("BMS1", "rBmsEnergyThroughputLT", 2878, 4) == 2878
 
@@ -124,15 +128,19 @@ def test_energy_needs_the_expected_voltage_scale():
         assert ("bms1_rbmsenergythroughputlt" in values) is shown
 
 
-def test_reported_flags_only_on_the_gt3_d():
+def test_additional_values_need_known_firmware():
     for key, model in MODELS.items():
         flags = set(flags_for(model, "unknown"))
-        assert (set(REPORTED) <= flags) is (key == "gt3_d")
-        assert ("charging" in flags) is (key == "gt3_d")
-        assert not {r[1] for r in model.basic + model.extra} & {"rAverageSpeed", "rBmsHealth"} or (
-            key == "gt3_d"
-        )
-    assert set(flags_for(MODELS["zt3_pro"], "positive")) == set(FLAGS) - {"maintenance"}
+        assert (set(REPORTED) <= flags) is (key in KNOWN)
+        assert ("charging" in flags) is (key in KNOWN)
+        read = {r[1]: r[3] for r in model.basic + model.extra}
+        added = {"rAverageSpeed", "rSingleMileage", "rMaintainCode", *BATTERY_DETAILS}
+        assert added <= set(read) if key in KNOWN else not added & set(read)
+        if key in KNOWN:
+            assert read["rChargeStatus"] == 4
+        # The remaining raw registers were only tried on the GT3 D.
+        assert ("rFlag" in read) is (key == "gt3_d")
+    assert set(flags_for(MODELS["gt3"], "positive")) == set(FLAGS) - {"maintenance"}
     assert set(flags_for(MODELS["e3"], "positive")) == {"in_range", "last_poll_ok"}
 
 
@@ -291,6 +299,30 @@ async def test_max_g3_other_bms_address():
     )
     assert data.fast["bms1_rbmsvolt"] == 53.37
     assert data.fast["cell_delta"] == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("key", ["max_g3", "f3", "zt3_pro"])
+async def test_values_shared_with_the_gt3_d(key):
+    session = Session()
+    session.data["VCU:0x55"] = "5f00"
+    session.data["VCU:0x6B"] = struct.pack("<h", -40).hex()
+    session.data["BMS1:0x8D"] = "c800"
+    session.data["BMS1:0x92"] = "04000000"
+    data = await protocol.read_session(
+        session, full=True, secondary=True, charge_sign="negative", model=MODELS[key]
+    )
+    fast, detail = data.fast, data.detail
+    assert fast["vcu_rbodytemp"] == -4 and fast["vcu_rsinglemileage"] == 12.3
+    assert fast["vcu_rsingleridetime"] == 1800 and fast["vcu_raveragespeed"] == 25
+    assert fast["charging"] is True and fast["charge_power"] == 106.74
+    assert fast["bms1_rbmscyclecountlt"] == 3 and fast["battery_protection"] is False
+    assert detail["bms1_rbmshealth"] == 98 and detail["bms1_rmaxpower"] == 80
+    assert detail["bms1_rbmsremaincapacitylt"] == 19.6
+    assert detail["bms1_rbmsenergythroughputlt"] == 2878
+    assert not any(token.startswith(("BMS2", "TFT")) for token in session.calls)
+    created = {d.key for d in descriptions_for(MODELS[key])}
+    assert set(detail) <= created
 
 
 @pytest.mark.asyncio
