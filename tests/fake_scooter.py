@@ -47,6 +47,8 @@ class FakeScooter:
         self.asked = asyncio.Event()
         self.links = []
         self.auth = b""
+        self.boards = []  # Every board that was asked, in order.
+        self.silent = set()  # Boards that never answer, such as a sleeping one.
 
     async def connect(self, *args, disconnected_callback=None, **kwargs):
         link = FakeLink(self, disconnected_callback)
@@ -162,6 +164,9 @@ class FakeLink:
                 self.send(cmd, 1)
         else:
             assert cmd == CMD_READ
+            scooter.boards.append(plain[4])
+            if plain[4] in scooter.silent:
+                return
             value = scooter.registers.get((plain[4], index)) or ""
             self.send(CMD_READ_RESP, index, bytes.fromhex(value), board=plain[4])
 

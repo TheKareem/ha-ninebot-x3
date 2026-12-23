@@ -73,6 +73,8 @@ def describe(
     name=None,
 ):
     state_class = SC.TOTAL_INCREASING if cumulative else SC.MEASUREMENT if unit else None
+    if unit == "Wh" and not cumulative:
+        state_class = None  # Home Assistant does not accept energy as a measurement.
     return SensorEntityDescription(
         key=key,
         translation_key=name or key,
@@ -169,6 +171,13 @@ def descriptions_for(model):
 
 MAIN = descriptions_for(GT3_D)
 SECONDARY = (*registers(SECOND), describe("bms2_power", "W"))
+SHFW = (
+    describe("shfw_motor_temperature", "°C"),
+    describe("shfw_controller_temperature", "°C"),
+    describe("shfw_power_reduction", "%", dc=False, icon="mdi:thermometer-alert"),
+    # Recovered energy is subtracted, so this can also fall during a trip.
+    describe("shfw_trip_energy", "Wh"),
+)
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -180,6 +189,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
         descriptions.append(describe("charge_power", "W"))
     async_add_entities(X3Sensor(coordinator, d) for d in descriptions)
     follow_optional_probes(hass, entry, async_add_entities)
+    follow_shfw(hass, entry, async_add_entities)
     if coordinator.model.key == "gt3_d" and coordinator.options["second_battery"]:
         added = False
 
@@ -214,6 +224,31 @@ def follow_optional_probes(hass, entry, async_add_entities):
                 "sensor", DOMAIN, f"{coordinator.name_ble}_{key}"
             ):
                 # Earlier versions created an entity that could never show a value.
+                registry.async_remove(entity_id)
+
+    entry.async_on_unload(coordinator.async_add_listener(update))
+    update()
+
+
+def follow_shfw(hass, entry, async_add_entities):
+    """Offer these sensors only while the scooter runs SHFW."""
+    coordinator = entry.runtime_data
+    registry = er.async_get(hass)
+    added = False
+
+    @callback
+    def update():
+        nonlocal added
+        if coordinator.has_shfw:
+            if not added:
+                added = True
+                async_add_entities(X3Sensor(coordinator, d) for d in SHFW)
+            return
+        added = False
+        for description in SHFW:
+            if entity_id := registry.async_get_entity_id(
+                "sensor", DOMAIN, f"{coordinator.name_ble}_{description.key}"
+            ):
                 registry.async_remove(entity_id)
 
     entry.async_on_unload(coordinator.async_add_listener(update))

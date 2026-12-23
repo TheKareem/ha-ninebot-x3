@@ -18,13 +18,14 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from . import protocol
+from . import protocol, shfw
 from .const import DOMAIN
 from .polling import polling_options
 from .profiles import entry_model
 from .registers import LIVE, NUMERIC
 
 _LOGGER = logging.getLogger(__name__)
+SHFW_CHECKS = 3
 
 
 def last_values_store(hass, entry):
@@ -66,6 +67,9 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
         self._blocked = False
         self._active_task = None
         self.has_second = False
+        self.has_shfw = False
+        self.shfw_answer = None
+        self._without_shfw = 0
 
     async def restore(self):
         """Show the readings from before a restart until the scooter answers again."""
@@ -80,6 +84,7 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
         self._last_success = dt_util.parse_datetime(saved["last_success"])
         self._last_seen = dt_util.parse_datetime(saved["last_seen"])
         self.has_second = any(key.startswith("bms2_") for key in self._held)
+        self.has_shfw = self.model.may_run_shfw and saved.get("shfw", False)
         # Reachability stays unknown until the first refresh.
         self.data = self._held | {
             "last_success": self._last_success,
@@ -92,6 +97,7 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
                 "values": self._held,
                 "last_success": self._last_success.isoformat(),
                 "last_seen": self._last_seen.isoformat(),
+                "shfw": self.has_shfw,
             }
         )
 
@@ -162,6 +168,27 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
         """Without a current measurement, keep everything except momentary readings."""
         return self._held | self._status(info)
 
+    def _shfw_values(self, snapshot):
+        """Values only from a scooter that identified itself as SHFW."""
+        if snapshot.shfw is not None:
+            self.shfw_answer = snapshot.shfw
+        if snapshot.shfw:
+            self.has_shfw = True
+            self._without_shfw = 0
+        elif snapshot.shfw is False or snapshot.fast.get("vcu_rspeed", 0) > 0:
+            # Not SHFW, or silent although the motor controller is awake while riding. SHFW
+            # sets its marker shortly after power-on, so check again before giving up.
+            self._without_shfw += 1
+            if self._without_shfw >= SHFW_CHECKS:
+                self.has_shfw = False
+        if snapshot.shfw is False or not self.has_shfw:
+            for key in shfw.KEYS:
+                self._held.pop(key, None)
+            return {}
+        # A sleeping motor controller does not answer. Its last values stay.
+        held = {k: v for k, v in self._held.items() if k in shfw.KEYS}
+        return held | (snapshot.shfw_values or {})
+
     def _schedule_poll(self, seconds):
         """Set HA's next wakeup relative to the end of the BLE transaction."""
         self._due = monotonic() + seconds if seconds else float("inf")
@@ -214,6 +241,7 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
                 full=full,
                 secondary=self.options["second_battery"],
                 charge_sign=self.options["charge_sign"],
+                has_shfw=self.has_shfw,
             ),
             "Ninebot X3 telemetry",
         )
@@ -257,7 +285,7 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
             else self.options["parked_seconds"]
         )
         self._schedule_poll(interval)
-        values = self._fast | self._detail
+        values = self._fast | self._detail | self._shfw_values(snapshot)
         status = self._status(info)
         self._held = self._held | {k: v for k, v in values.items() if k not in LIVE}
         await self._save()

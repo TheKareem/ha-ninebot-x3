@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 import pytest
 from test_integration import SERIAL, Session
 
-from custom_components.ha_ninebot_x3 import protocol
+from custom_components.ha_ninebot_x3 import protocol, shfw
 from custom_components.ha_ninebot_x3.binary_sensor import FLAGS, REPORTED, flags_for
 from custom_components.ha_ninebot_x3.profiles import MODELS, NAME, PREFIXES, entry_model, identify
 from custom_components.ha_ninebot_x3.registers import (
@@ -23,6 +23,7 @@ from custom_components.ha_ninebot_x3.sensor import (
     MAIN,
     OPTIONAL_PROBES,
     SECONDARY,
+    SHFW,
     descriptions_for,
 )
 
@@ -208,7 +209,7 @@ async def test_second_pack(mirror, valid_voltage, confirmed):
 
 
 def test_translations_and_metadata():
-    keys = [d.key for d in (*MAIN, *SECONDARY)] + ["charge_power", *OPTIONAL_PROBES]
+    keys = [d.key for d in (*MAIN, *SECONDARY, *SHFW)] + ["charge_power", *OPTIONAL_PROBES]
     keys.extend(f"cell_{i:02}" for i in range(14, 21))
     assert len(set(keys)) == len(keys)
     for name in ("strings.json", "translations/en.json", "translations/de.json"):
@@ -242,7 +243,7 @@ def test_translations_and_metadata():
     hacs = json.loads((ROOT.parents[1] / "hacs.json").read_text())
     assert manifest["name"] == hacs["name"] == "ha-ninebot-x3"
     # Keep this version until the maintainer requests a version change.
-    assert manifest["version"] == "1.0.7"
+    assert manifest["version"] == "1.0.8"
     assert {item["local_name"] for item in manifest["bluetooth"] if "local_name" in item} == {
         p + "*" for p in PREFIXES
     }
@@ -372,3 +373,70 @@ def test_prefer_full_scan_response_to_short_name():
         advertisement=SimpleNamespace(local_name="03sdh1234a0001"),
     )
     assert inspect_advertisements(info).name == "03SDH1234A0001"
+
+
+def shfw_block(motor=451, controller=387, reduction=12, marker=b"cfw.sh"):
+    return marker.ljust(shfw.TEMPERATURES, b"\0") + struct.pack("<3h", motor, controller, reduction)
+
+
+def shfw_session(block, energy="d204"):
+    session = Session()
+    session.data = {"MCU:0xE4": block.hex(), "VCU:0x4D": energy}
+    return session
+
+
+def test_shfw_descriptions():
+    assert tuple(d.key for d in SHFW) == shfw.KEYS
+    # No other model offers these, whatever is configured.
+    for model in MODELS.values():
+        assert not any(d.key.startswith("shfw") for d in descriptions_for(model))
+    assert {key for key, model in MODELS.items() if model.may_run_shfw} == {
+        "gt3_d",
+        "gt3",
+        "gt3_pro",
+        "max_g3",
+        "f3",
+        "zt3_pro",
+    }
+
+
+@pytest.mark.asyncio
+async def test_shfw_values():
+    session = shfw_session(shfw_block())
+    assert await shfw.read(session) == (
+        True,
+        {
+            "shfw_motor_temperature": 45.1,
+            "shfw_controller_temperature": 38.7,
+            "shfw_power_reduction": 12,
+            "shfw_trip_energy": 1234,
+        },
+    )
+    assert session.calls == ["MCU:0xE4", "VCU:0x4D"]
+    seen, values = await shfw.read(shfw_session(shfw_block(-52, 3000, 101), "ff7f"))
+    assert seen and values == {"shfw_motor_temperature": -5.2}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "block,seen",
+    [
+        (shfw_block(marker=b""), False),
+        (shfw_block(marker=b"cfw.sx"), False),
+        (bytes(28), False),
+        (b"\xff" * 28, False),
+        (shfw_block()[:20], None),
+        (b"", None),
+    ],
+)
+async def test_no_shfw_values_without_the_marker(block, seen):
+    session = shfw_session(block)
+    assert await shfw.read(session) == (seen, {})
+    assert session.calls == ["MCU:0xE4"]
+
+
+@pytest.mark.asyncio
+async def test_lost_link_while_asking_for_shfw():
+    session = Session()
+    session.read_raw = AsyncMock(side_effect=protocol.sc.ConnectionFailed("gone"))
+    assert await shfw.read(session) == (None, {})

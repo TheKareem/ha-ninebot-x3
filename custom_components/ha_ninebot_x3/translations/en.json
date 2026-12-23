@@ -499,6 +499,18 @@
       "temp_max": {
         "name": "Maximum battery temperature"
       },
+      "shfw_motor_temperature": {
+        "name": "Motor temperature"
+      },
+      "shfw_controller_temperature": {
+        "name": "Motor controller temperature"
+      },
+      "shfw_power_reduction": {
+        "name": "Power reduction (hot motor)"
+      },
+      "shfw_trip_energy": {
+        "name": "Trip energy (net)"
+      },
       "bms1_power": {
         "name": "Battery power"
       },

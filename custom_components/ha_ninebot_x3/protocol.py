@@ -2,16 +2,18 @@
 
 import asyncio
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import scootscoot as sc
 
+from . import shfw
 from .link import Scooter
 from .pairing_log import PairingTrace
 from .profiles import GT3_D, SERIAL, identify
 from .registers import SECOND, decode, derived, unpack, without_unscaled_energy
 
 ADDRESS = {"VCU": 0x16, "BMS1": 0x07, "BMS2": 0x06, "BLE": 0x04, "TFT": 0x23}
+SHFW_SECONDS = 10
 
 
 class NoMeasurements(Exception):
@@ -23,6 +25,9 @@ class Snapshot:
     fast: dict
     detail: dict | None
     secondary: bool | None
+    # Whether SHFW answered. None if it was not asked or nobody answered.
+    shfw: bool | None = None
+    shfw_values: dict | None = None
 
 
 def client(device, name, key, model=None, generation=None, *, trace=None):
@@ -99,14 +104,31 @@ async def second_battery(read):
 
 
 async def read_vehicle(
-    device, name, key, *, full, secondary, charge_sign, model=GT3_D, generation=None
+    device,
+    name,
+    key,
+    *,
+    full,
+    secondary,
+    charge_sign,
+    model=GT3_D,
+    generation=None,
+    has_shfw=False,
 ):
-    async with asyncio.timeout(95 if full else 60):
+    async with asyncio.timeout(95 if full else 60) as deadline:
         async with client(device, name, key, model, generation).session() as session:
             ensure_target(session, name)
-            return await read_session(
+            snapshot = await read_session(
                 session, full=full, secondary=secondary, charge_sign=charge_sign, model=model
             )
+            # The motor controller is awake while riding. Without SHFW, ask rarely otherwise.
+            if model.may_run_shfw and (has_shfw or full or snapshot.fast.get("vcu_rspeed", 0) > 0):
+                # Time for this must not be taken from the regular readings.
+                extra = asyncio.get_running_loop().time() + SHFW_SECONDS
+                deadline.reschedule(max(deadline.when(), extra))
+                seen, values = await shfw.read(session)
+                snapshot = replace(snapshot, shfw=seen, shfw_values=values)
+            return snapshot
 
 
 async def read_session(session, *, full, secondary, charge_sign, model=GT3_D):
