@@ -21,7 +21,7 @@ def test_card_uses_existing_sensors():
     assert used and set(used) <= known
     # The ZT3 Pro provides everything shown on its picture.
     zt3 = {d.key for d in descriptions_for(MODELS["zt3_pro"])}
-    assert {"bms1_rbmssoc", "temp_max", "vcu_rbodytemp", "vcu_rspeed"} <= zt3
+    assert {"bms1_rbmssoc", "temp_max", "vcu_rbodytemp"} <= zt3
 
 
 def test_drawings_match_models():

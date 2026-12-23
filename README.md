@@ -55,7 +55,7 @@ If the connection stops working later, pair the scooter again under **Configure 
 
 Open a dashboard, choose **Edit → Add card** and search for **Ninebot X3 scooter**. If the card is missing after an update, reload the page.
 
-The card shows the battery, temperatures and speed on a picture of the scooter, and the signal symbol shows whether it is in range and how strong the signal is. With several scooters you choose one on the card first, or set it in the card's settings. You can also set how many values (0 to 12) appear below the picture.
+The card shows the battery level and temperatures on a picture of the scooter, and the signal symbol shows whether it is in range and how strong the signal is. With several scooters you choose one on the card first, or set it in the card's settings. You can also set how many values (0 to 12) appear below the picture.
 
 The ZT3 Pro has its own picture. Other models show a simple outline for now.
 

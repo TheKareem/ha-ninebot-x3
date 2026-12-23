@@ -101,7 +101,6 @@ const STYLE = `
   .soc { width: 100%; }
   .label b { font-weight: 500; font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .label small { display: block; font-size: 12px; color: var(--secondary-text-color); }
-  .speed { left: 43%; top: 2.5%; }
   .battery { left: 41%; bottom: 36%; width: 29%; }
   .battery .level { font-size: 12cqw; line-height: 13cqw; font-weight: 400; letter-spacing: -.02em;
     font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -149,11 +148,9 @@ const SCOOTER = `
   <div class="stage">
     <img alt="">
     <svg class="lines" viewBox="90 0 980 1000" aria-hidden="true">
-      <g data-for="speed"><path d="M364 58H488"/><circle cx="354" cy="58" r="9"/></g>
       <g data-for="battery"><path d="M510 838V654"/><circle cx="510" cy="847" r="9"/></g>
       <g data-for="controller"><path d="M852 778V654"/><circle cx="852" cy="787" r="9"/></g>
     </svg>
-    <div class="label speed"><button><b></b></button></div>
     <div class="label battery">
       <button class="soc"><span class="level"><span></span><ha-icon icon="mdi:lightning-bolt" hidden></ha-icon></span>
         <div class="bar"><i></i></div></button>
@@ -328,7 +325,6 @@ class NinebotX3Card extends HTMLElement {
 
     const { entities } = scooter;
     this._link(find(".signal"), entities.rssi ?? entities.in_range);
-    this._link(find(".speed button"), entities.vcu_rspeed);
     this._link(find(".soc"), entities.bms1_rbmssoc);
     this._link(find(".temperature"), entities.temp_max);
     this._link(find(".controller button"), entities.vcu_rbodytemp);
@@ -385,9 +381,6 @@ class NinebotX3Card extends HTMLElement {
       find(`.label.${name}`).hidden = !value;
       find(`[data-for="${name}"]`).toggleAttribute("hidden", !value);
     };
-    const speed = measure("vcu_rspeed");
-    find(".speed b").textContent = speed;
-    label("speed", speed);
     const controller = measure("vcu_rbodytemp");
     find(".controller b").textContent = controller;
     label("controller", controller);
