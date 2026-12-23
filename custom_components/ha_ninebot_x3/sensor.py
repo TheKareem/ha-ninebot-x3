@@ -5,7 +5,9 @@ from homeassistant.components.sensor import SensorEntity, SensorEntityDescriptio
 from homeassistant.components.sensor import SensorStateClass as SC
 from homeassistant.const import EntityCategory
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 
+from .const import DOMAIN
 from .entity import X3Entity
 from .profiles import GT3_D
 from .registers import FIELDS, SECOND, VERSIONS, metric_id
@@ -52,6 +54,8 @@ GT3_D_NAMES = {
     "vcu_rbodytemp": "vcu_battery_temperature",
     "bms1_rtimefull": "time_to_charge_limit",
 }
+# The GT3 D and the F3 Pro have no reading here, so probably no sensor is fitted.
+OPTIONAL_PROBES = ("probe_4", "probe_8")
 STATUS = ["waiting", "ok", "offline", "busy", "failed", "stale", "invalid_auth"]
 
 
@@ -132,8 +136,9 @@ def descriptions_for(model):
             for i in range(1, model.cells + 1)
         ),
         *(
-            describe(f"probe_{i}", "°C", diagnostic=True, enabled=i not in (4, 8))
+            describe(f"probe_{i}", "°C", diagnostic=True)
             for i in range(1, 9)
+            if f"probe_{i}" not in OPTIONAL_PROBES
         ),
         *(
             (
@@ -174,6 +179,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     ):
         descriptions.append(describe("charge_power", "W"))
     async_add_entities(X3Sensor(coordinator, d) for d in descriptions)
+    follow_optional_probes(hass, entry, async_add_entities)
     if coordinator.model.key == "gt3_d" and coordinator.options["second_battery"]:
         added = False
 
@@ -186,6 +192,32 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
         entry.async_on_unload(coordinator.async_add_listener(add_secondary))
         add_secondary()
+
+
+def follow_optional_probes(hass, entry, async_add_entities):
+    """Offer these battery temperatures only on scooters that measure them."""
+    coordinator = entry.runtime_data
+    registry = er.async_get(hass)
+    added = set()
+
+    @callback
+    def update():
+        if "temp_max" not in coordinator.data:
+            return  # The battery temperatures have not been read yet.
+        for key in OPTIONAL_PROBES:
+            if key in added:
+                continue
+            if key in coordinator.data:
+                added.add(key)
+                async_add_entities([X3Sensor(coordinator, describe(key, "°C", diagnostic=True))])
+            elif entity_id := registry.async_get_entity_id(
+                "sensor", DOMAIN, f"{coordinator.name_ble}_{key}"
+            ):
+                # Earlier versions created an entity that could never show a value.
+                registry.async_remove(entity_id)
+
+    entry.async_on_unload(coordinator.async_add_listener(update))
+    update()
 
 
 class X3Sensor(X3Entity, SensorEntity):

@@ -109,11 +109,11 @@ VCU steht für Fahrzeugsteuerung, BMS für Batteriemanagement. Basiswerte werden
 | Akkutemperatur 1 | °C | BMS1 0x96 [1] | Ja | `probe_1` |
 | Akkutemperatur 2 | °C | BMS1 0x96 [2] | Ja | `probe_2` |
 | Akkutemperatur 3 | °C | BMS1 0x96 [3] | Ja | `probe_3` |
-| Akkutemperatur 4 | °C | BMS1 0x96 [4] | Nein | `probe_4` |
+| Akkutemperatur 4 | °C | BMS1 0x96 [4] | Falls vorhanden | `probe_4` |
 | Akkutemperatur 5 | °C | BMS1 0x96 [5] | Ja | `probe_5` |
 | Akkutemperatur 6 | °C | BMS1 0x96 [6] | Ja | `probe_6` |
 | Akkutemperatur 7 | °C | BMS1 0x96 [7] | Ja | `probe_7` |
-| Akkutemperatur 8 | °C | BMS1 0x96 [8] | Nein | `probe_8` |
+| Akkutemperatur 8 | °C | BMS1 0x96 [8] | Falls vorhanden | `probe_8` |
 | Niedrigste Zellspannung | V | Berechnet | Ja | `cell_min` |
 | Höchste Zellspannung | V | Berechnet | Ja | `cell_max` |
 | Zellspannungsdifferenz | mV | Berechnet | Ja | `cell_delta` |
@@ -194,7 +194,7 @@ Diese Beobachtungen beziehen sich auf das erprobte GT3-D-Profil.
 |---|---|
 | Hauptakku | Der Hauptsensor liest den BMS-Wert 0x8F. Der separate VCU-Wert 0x55 kann direkt nach dem Verbindungsaufbau abweichen. Die Integration liest bei mehr als fünf Prozentpunkten Abweichung oder bei einem Fehlercode nach zwei Sekunden erneut VCU-Akku, Reichweite und Fehlercode. |
 | Zellen | Die Zellspannungen stammen aus einem Block. Home Assistant zeigt sie mit drei Nachkommastellen an, also in der Auflösung des Scooters von einem Millivolt. Zusammenfassungen erscheinen nur bei vollständig plausiblen 13 bzw. 20 Zellgruppen. Die Differenz zur Packspannung ist vorzeichenbehaftet. |
-| Temperaturen | Acht BMS-Plätze, davon im Test sechs gültig. 4 und 8 lieferten 255 und sind voreingestellt deaktiviert. VCU 0x6B ist laut Firmware des GT3 D ebenfalls die Akkutemperatur. Bei den anderen Modellen ist das nicht geprüft, dort heißt der Wert weiter „Temperatur Steuergerät“. Temperaturen unter null werden beim GT3 D richtig gelesen. |
+| Temperaturen | Acht BMS-Plätze, davon im Test sechs gültig. 4 und 8 lieferten 255, laut Firmware des GT3 D sind sie dort immer leer. Auch der F3 Pro liefert dort nichts. Home Assistant legt diese beiden Entitäten nur an, wenn der Scooter dort eine Temperatur misst. VCU 0x6B ist laut Firmware des GT3 D ebenfalls die Akkutemperatur. Bei den anderen Modellen ist das nicht geprüft, dort heißt der Wert weiter „Temperatur Steuergerät“. Temperaturen unter null werden beim GT3 D richtig gelesen. |
 | Fahrdaten | Kilometerstand, Geschwindigkeit, geschätzte Reichweite, Betriebs- und Fahrzeit folgen dem GT3-D-Profil. Die Reichweite schwankt auch im Stand. Strecke, Fahrzeit und Durchschnitt der Fahrt zählt der Scooter selbst. Wann er sie zurücksetzt, ist nicht geklärt. Die vorsichtige Restreichweite ist laut Firmware genau 80 % der Restreichweite. Rohwerte der Modi sind optional. |
 | Leistung | Die Akkuleistung ist Spannung mal vorzeichenbehaftetem Strom. Beim GT3 D meldet der Akku Laden und Entladen selbst, eine Einstellung ist nicht nötig. Bremsen mit Rekuperation setzt dort ebenfalls das Ladebit, deshalb gilt Laden nur im Stand. Bei den anderen Modellen: Um die geschätzte Ladeleistung und den Binärsensor für das Laden zu erhalten, während einer echten Ladung im Stand manuell aktualisieren und das gemessene Stromvorzeichen in den Optionen wählen. Erst oberhalb von 0,15 A in Laderichtung gilt Laden als aktiv. Bei Bewegung oder unbekannter Geschwindigkeit bleibt die Schätzung unverfügbar. Die Netzleistung des Ladegeräts ist damit nicht messbar. |
 | Alterung | Zyklen, Tiefentladungen, Kapazität und Restkapazität werden nach Profil angezeigt. Restkapazität geteilt durch Bezugsgröße beschreibt den Ladestand. Die Akkugesundheit berechnet der GT3 D nur aus den Ladezyklen, mindestens 80 %. Sie ist keine Messung. Die Vollkapazität nach Alterung ist die Akkukapazität mal diesem Wert. Die entladene Energie und Kapazität zählen nur das Entladen. Die Energie rechnet der Scooter mit der Nennspannung. Beide sind noch nicht am Scooter geprüft. Liefert die Nennspannung keinen plausiblen Wert, bleibt die Energie leer. Ein Zähler für die geladene Energie wurde nicht gefunden. |
