@@ -7,7 +7,14 @@ const DEFAULT_VALUES = 4;
 const DOCS = "https://github.com/TheKareem/ha-ninebot-x3#dashboard-card";
 
 // Drawings by device model. Every drawing uses the same proportions, so the labels fit all of them.
-const DRAWINGS = { "Segway ZT3 Pro": "zt3_pro.svg" };
+const DRAWINGS = {
+  "Segway GT3 D": "gt3.svg",
+  "Segway GT3": "gt3.svg",
+  "Segway GT3 Pro": "gt3.svg",
+  "Ninebot MAX G3 / G3 Plus": "max_g3.svg",
+  "Ninebot F3 / F3 Pro": "f3.svg",
+  "Segway ZT3 Pro": "zt3_pro.svg",
+};
 
 // Shown below the scooter in this order, as far as the scooter provides them, with their decimals.
 const VALUES = {
@@ -33,6 +40,7 @@ const TEXTS = {
     disconnected: "Not connected",
     updated: "updated {time}",
     controller: "Controller",
+    motor: "Motor",
     fault: "Fault",
     device: "Scooter",
     device_help: "Leave empty to choose on the card. A single scooter is selected automatically.",
@@ -45,6 +53,7 @@ const TEXTS = {
     disconnected: "Nicht verbunden",
     updated: "aktualisiert {time}",
     controller: "Steuergerät",
+    motor: "Motor",
     fault: "Fehler",
     device: "Scooter",
     device_help:
@@ -70,7 +79,7 @@ const STYLE = `
   .name { font-size: 18px; font-weight: 500; line-height: 24px; overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap; }
   .switch { display: inline-flex; align-items: center; max-width: 100%; position: relative; }
-  .switch select { appearance: none; cursor: pointer; padding-right: 24px; max-width: 100%;
+  .switch select { appearance: none; field-sizing: content; cursor: pointer; padding-right: 24px; max-width: 100%;
     font-size: 18px; font-weight: 500; line-height: 24px; text-overflow: ellipsis; }
   .switch ha-icon { position: absolute; right: 0; pointer-events: none;
     --mdc-icon-size: 20px; color: var(--secondary-text-color); }
@@ -109,6 +118,7 @@ const STYLE = `
     background: color-mix(in srgb, var(--primary-text-color) 14%, transparent); }
   .bar i { display: block; height: 100%; border-radius: 2px; transition: width .4s; }
   .controller { left: 76%; bottom: 36%; }
+  .motor { left: 82%; bottom: 36%; }
 
   .values { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
     gap: 14px 16px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--divider-color); }
@@ -150,6 +160,7 @@ const SCOOTER = `
     <svg class="lines" viewBox="90 0 980 1000" aria-hidden="true">
       <g data-for="battery"><path d="M510 838V654"/><circle cx="510" cy="847" r="9"/></g>
       <g data-for="controller"><path d="M852 778V654"/><circle cx="852" cy="787" r="9"/></g>
+      <g data-for="motor"><path d="M914 879V654"/><circle cx="914" cy="888" r="9"/></g>
     </svg>
     <div class="label battery">
       <button class="soc"><span class="level"><span></span><ha-icon icon="mdi:lightning-bolt" hidden></ha-icon></span>
@@ -157,6 +168,7 @@ const SCOOTER = `
       <button class="temperature"><b></b></button>
     </div>
     <div class="label controller"><button><b></b><small></small></button></div>
+    <div class="label motor"><button><b></b><small></small></button></div>
   </div>
   <div class="values"></div>
 `;
@@ -322,12 +334,14 @@ class NinebotX3Card extends HTMLElement {
     find("img").src = drawing.href;
     find(".fault").textContent = `${t.fault} · `;
     find(".controller small").textContent = t.controller;
+    find(".motor small").textContent = t.motor;
 
     const { entities } = scooter;
     this._link(find(".signal"), entities.rssi ?? entities.in_range);
     this._link(find(".soc"), entities.bms1_rbmssoc);
     this._link(find(".temperature"), entities.temp_max);
     this._link(find(".controller button"), entities.vcu_rbodytemp);
+    this._link(find(".motor button"), entities.shfw_motor_temperature);
     const list = find(".values");
     for (const key of Object.keys(VALUES).filter((k) => entities[k]).slice(0, this._config.values)) {
       const button = document.createElement("button");
@@ -381,7 +395,11 @@ class NinebotX3Card extends HTMLElement {
       find(`.label.${name}`).hidden = !value;
       find(`[data-for="${name}"]`).toggleAttribute("hidden", !value);
     };
-    const controller = measure("vcu_rbodytemp");
+    // Only scooters with SHFW measure the motor. Both labels share the space above the rear wheel.
+    const motor = measure("shfw_motor_temperature");
+    find(".motor b").textContent = motor;
+    label("motor", motor);
+    const controller = motor ? null : measure("vcu_rbodytemp");
     find(".controller b").textContent = controller;
     label("controller", controller);
     const level = show("bms1_rbmssoc");
