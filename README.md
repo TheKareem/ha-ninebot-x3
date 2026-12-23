@@ -87,6 +87,7 @@ bluetooth_proxy:
 
 - **Scooter not found:** Turn it on right next to the adapter or proxy and choose **Search again**. It only appears once Home Assistant receives its complete Bluetooth name.
 - **Pairing fails:** Search for `Pairing attempt=` under **Settings → System → Logs** and add that line to an [issue](https://github.com/TheKareem/ha-ninebot-x3/issues). It contains neither the password nor the serial number.
+- **Wrong or missing values:** Add the scooter's diagnostics file to your issue. Open **Settings → Devices & services → ha-ninebot-x3** and choose **Download diagnostics** from the scooter's menu. It contains firmware versions, charging, trip and energy readings, but neither the password nor the serial number or Bluetooth address.
 - **Protect your credentials:** The BLE password is stored locally in `.storage`. Don't share those files or your backups.
 
 This project is available under the [MIT license](LICENSE) and is not affiliated with Segway or Ninebot. [Sources and license notices](NOTICE.md)

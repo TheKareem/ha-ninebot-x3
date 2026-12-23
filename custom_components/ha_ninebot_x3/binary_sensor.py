@@ -7,8 +7,9 @@ from homeassistant.components.binary_sensor import (
 )
 from homeassistant.const import EntityCategory
 
-from .entity import X3Entity
+from .entity import X3Entity, follow_shfw
 from .registers import PROTECTION
+from .shfw import STOCK_ONLY
 
 PARALLEL_UPDATES = 0
 FLAGS = {
@@ -55,9 +56,10 @@ def describe(key, dc, model):
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = entry.runtime_data
     flags = flags_for(coordinator.model, coordinator.options["charge_sign"])
-    async_add_entities(
-        X3Binary(coordinator, describe(key, dc, coordinator.model)) for key, dc in flags.items()
-    )
+    descriptions = [describe(key, dc, coordinator.model) for key, dc in flags.items()]
+    async_add_entities(X3Binary(coordinator, d) for d in descriptions if d.key not in STOCK_ONLY)
+    stock = [d for d in descriptions if d.key in STOCK_ONLY]
+    follow_shfw(entry, "binary_sensor", X3Binary, stock, async_add_entities, running=False)
 
 
 class X3Binary(X3Entity, BinarySensorEntity):

@@ -8,9 +8,10 @@ from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN
-from .entity import X3Entity
+from .entity import X3Entity, follow_shfw
 from .profiles import GT3_D
 from .registers import FIELDS, SECOND, VERSIONS, metric_id
+from .shfw import STOCK_ONLY
 
 PARALLEL_UPDATES = 0
 CLASSES = {
@@ -187,9 +188,11 @@ async def async_setup_entry(hass, entry, async_add_entities):
         coordinator.model.key != "e3" and coordinator.options["charge_sign"] != "unknown"
     ):
         descriptions.append(describe("charge_power", "W"))
-    async_add_entities(X3Sensor(coordinator, d) for d in descriptions)
+    async_add_entities(X3Sensor(coordinator, d) for d in descriptions if d.key not in STOCK_ONLY)
     follow_optional_probes(hass, entry, async_add_entities)
-    follow_shfw(hass, entry, async_add_entities)
+    stock = [d for d in descriptions if d.key in STOCK_ONLY]
+    follow_shfw(entry, "sensor", X3Sensor, stock, async_add_entities, running=False)
+    follow_shfw(entry, "sensor", X3Sensor, SHFW, async_add_entities, running=True)
     if coordinator.model.key == "gt3_d" and coordinator.options["second_battery"]:
         added = False
 
@@ -224,31 +227,6 @@ def follow_optional_probes(hass, entry, async_add_entities):
                 "sensor", DOMAIN, f"{coordinator.name_ble}_{key}"
             ):
                 # Earlier versions created an entity that could never show a value.
-                registry.async_remove(entity_id)
-
-    entry.async_on_unload(coordinator.async_add_listener(update))
-    update()
-
-
-def follow_shfw(hass, entry, async_add_entities):
-    """Offer these sensors only while the scooter runs SHFW."""
-    coordinator = entry.runtime_data
-    registry = er.async_get(hass)
-    added = False
-
-    @callback
-    def update():
-        nonlocal added
-        if coordinator.has_shfw:
-            if not added:
-                added = True
-                async_add_entities(X3Sensor(coordinator, d) for d in SHFW)
-            return
-        added = False
-        for description in SHFW:
-            if entity_id := registry.async_get_entity_id(
-                "sensor", DOMAIN, f"{coordinator.name_ble}_{description.key}"
-            ):
                 registry.async_remove(entity_id)
 
     entry.async_on_unload(coordinator.async_add_listener(update))
