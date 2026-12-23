@@ -19,7 +19,7 @@ VCU steht für Fahrzeugsteuerung, BMS für Batteriemanagement. Basiswerte werden
 | Kilometerstand | km | VCU 0x62 | Ja | `vcu_rmileage` |
 | Betriebszeit | s | VCU 0x64 | Ja | `vcu_rruntime` |
 | Fahrzeit | s | VCU 0x66 | Ja | `vcu_rridetime` |
-| Temperatur Steuergerät | °C | VCU 0x6B | Ja | `vcu_rbodytemp` |
+| Akkutemperatur laut Fahrzeugsteuerung | °C | VCU 0x6B | Ja | `vcu_rbodytemp` |
 | Wartungscode | – | VCU 0x78 | Ja | `vcu_rmaintaincode` |
 | Akkuspannung | V | BMS1 0x8C | Ja | `bms1_rbmsvolt` |
 | Akkustrom | A | BMS1 0x8D | Ja | `bms1_rbmscur` |
@@ -176,7 +176,7 @@ Diese Beobachtungen beziehen sich auf das erprobte GT3-D-Profil.
 |---|---|
 | Hauptakku | Der Hauptsensor liest den BMS-Wert 0x8F. Der separate VCU-Wert 0x55 kann direkt nach dem Verbindungsaufbau abweichen. Die Integration liest bei mehr als fünf Prozentpunkten Abweichung oder bei einem Fehlercode nach zwei Sekunden erneut VCU-Akku, Reichweite und Fehlercode. |
 | Zellen | Die Zellspannungen stammen aus einem Block. Home Assistant zeigt sie mit drei Nachkommastellen an, also in der Auflösung des Scooters von einem Millivolt. Zusammenfassungen erscheinen nur bei vollständig plausiblen 13 bzw. 20 Zellgruppen. Die Differenz zur Packspannung ist vorzeichenbehaftet. |
-| Temperaturen | Acht BMS-Plätze, davon im Test sechs gültig. 4 und 8 lieferten 255 und sind voreingestellt deaktiviert. Die Temperatur des Steuergeräts kommt aus der VCU. |
+| Temperaturen | Acht BMS-Plätze, davon im Test sechs gültig. 4 und 8 lieferten 255 und sind voreingestellt deaktiviert. VCU 0x6B ist laut Firmware des GT3 D ebenfalls die Akkutemperatur. Bei den anderen Modellen ist das nicht geprüft, dort heißt der Wert weiter „Temperatur Steuergerät“. Temperaturen unter null werden beim GT3 D richtig gelesen. |
 | Fahrdaten | Kilometerstand, Geschwindigkeit, geschätzte Reichweite, Betriebs- und Fahrzeit folgen dem GT3-D-Profil. Die Reichweite schwankt auch im Stand. Rohwerte von Fahrt und Modi sind optional. |
 | Leistung | Die Akkuleistung ist Spannung mal vorzeichenbehaftetem Strom. Um die geschätzte Ladeleistung und den Binärsensor für das Laden zu erhalten, während einer echten Ladung im Stand manuell aktualisieren und das gemessene Stromvorzeichen in den Optionen wählen. Erst oberhalb von 0,15 A in Laderichtung gilt Laden als aktiv. Bei Bewegung oder unbekannter Geschwindigkeit bleibt die Schätzung unverfügbar. Die Netzleistung des Ladegeräts ist damit nicht messbar. |
 | Alterung | Zyklen, Tiefentladungen, Kapazität und Restkapazität werden nach Profil angezeigt. Restkapazität geteilt durch Bezugsgröße beschreibt den Ladestand. Für die Akkugesundheit (SOH) ist keine verifizierte Kennzahl bekannt. |

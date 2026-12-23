@@ -25,6 +25,8 @@ CLASSES = {
     "dBm": DC.SIGNAL_STRENGTH,
 }
 CUMULATIVE = {"rMileage", "rRuntime", "rRideTime", "rBmsCycleCountLT", "rBmsDeepDischargeCountLT"}
+# The GT3 D fills VCU 0x6B with the battery temperature. Other models are unverified.
+GT3_D_NAMES = {"vcu_rbodytemp": "vcu_battery_temperature"}
 STATUS = ["waiting", "ok", "offline", "busy", "failed", "stale", "invalid_auth"]
 
 
@@ -39,11 +41,12 @@ def describe(
     icon=None,
     options=None,
     precision=None,
+    name=None,
 ):
     state_class = SC.TOTAL_INCREASING if cumulative else SC.MEASUREMENT if unit else None
     return SensorEntityDescription(
         key=key,
-        translation_key=key,
+        translation_key=name or key,
         native_unit_of_measurement=unit,
         device_class=dc or CLASSES.get(unit),
         state_class=state_class,
@@ -55,7 +58,7 @@ def describe(
     )
 
 
-def registers(specs):
+def registers(specs, names=None):
     for board, field, _, _ in specs:
         if field in ("rBmsTempFrequence", "rBmsCellVolFrequence"):
             continue
@@ -78,6 +81,7 @@ def registers(specs):
                 diagnostic=diag,
                 enabled=field not in ("rTimeFull", "rGearMode"),
                 cumulative=field in CUMULATIVE,
+                name=(names or {}).get(key),
                 icon="mdi:counter" if not unit else "mdi:battery-outline" if unit == "Ah" else None,
             )
         else:
@@ -92,7 +96,7 @@ def registers(specs):
 
 def descriptions_for(model):
     return (
-        *registers(model.basic + model.extra),
+        *registers(model.basic + model.extra, GT3_D_NAMES if model.key == "gt3_d" else None),
         *(
             describe(f"cell_{i:02}", "V", diagnostic=True, precision=3)
             for i in range(1, model.cells + 1)

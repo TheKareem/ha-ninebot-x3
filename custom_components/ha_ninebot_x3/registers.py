@@ -117,6 +117,7 @@ FIELDS = {
     "rRideTime": ("Fahrzeit", "s", 1, 0, 0xFFFFFFFE),
     "rBodyTemp": ("Steuergerät", "°C", 10, 0, 150),
 }
+COLDEST = -40  # °C, lower readings are implausible.
 # Only true at the moment of reading, so never shown without a current measurement.
 LIVE = {
     "vcu_rspeed",
@@ -132,16 +133,18 @@ LIVE = {
 VERSIONS = {"rCtrlV", "rMCUV", "rBmsV", "rBms2V", "rBleV", "rBmsVer", "rTftV"}
 
 
-def decode(key, data, *, cell_count=13):
+def decode(key, data, *, cell_count=13, signed_temperatures=False):
     if key in {"rBmsCellVolFrequence", "rBmsTempFrequence"}:
         cells = key == "rBmsCellVolFrequence"
         if cells and (cell_count not in (13, 20) or len(data) != cell_count * 2):
             return None, "V", "unplausibel"
-        values = struct.unpack(f"<{cell_count}H" if cells else "<8H", data)
+        signed = signed_temperatures and not cells
+        values = struct.unpack(f"<{cell_count}H" if cells else "<8h" if signed else "<8H", data)
         if cells:
             vals = [n / 1000 if 1500 <= n <= 4500 else None for n in values]
         else:
-            vals = [n if n <= 150 else None for n in values]
+            # An empty slot reports 255.
+            vals = [n if COLDEST <= n <= 150 else None for n in values]
         status = (
             "profil"
             if None not in vals
@@ -150,9 +153,12 @@ def decode(key, data, *, cell_count=13):
             else "unplausibel"
         )
         return vals, "V" if cells else "°C", status
-    value = int.from_bytes(data, "little", signed=key == "rBMSCur")
+    below_zero = signed_temperatures and key == "rBodyTemp"
+    value = int.from_bytes(data, "little", signed=key == "rBMSCur" or below_zero)
     if key in FIELDS:
         _, unit, divisor, low, high = FIELDS[key]
+        if below_zero:
+            low = COLDEST
         if divisor != 1:
             value /= divisor
         if key == "rBMSVolt" and cell_count == 20:
@@ -173,12 +179,12 @@ def metric_id(board: str, field: str) -> str:
     return f"{board.lower()}_{field.lower()}"
 
 
-def unpack(board, field, raw, *, cells=13):
+def unpack(board, field, raw, *, cells=13, signed_temperatures=False):
     """Expand arrays in place, keeping positions for absent thermistors."""
     key = metric_id(board, field)
     if raw is None:
         return {}
-    val, _, status = decode(field, raw, cell_count=cells)
+    val, _, status = decode(field, raw, cell_count=cells, signed_temperatures=signed_temperatures)
     if status == "unplausibel":
         return {}
     if field in VERSIONS and status != "profil":

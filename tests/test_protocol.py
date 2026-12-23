@@ -40,6 +40,28 @@ def test_partial_arrays():
     assert unpack("BMS1", "rBMSCur", struct.pack("<h", -350)) == {"bms1_rbmscur": -3.5}
 
 
+def test_temperatures_below_zero():
+    frost = struct.pack("<8h", -3, 0, -1, 255, 2, 1, -2, 255)
+    probes = unpack("BMS1", "rBmsTempFrequence", frost, signed_temperatures=True)
+    assert probes["temp_min"] == probes["probe_1"] == -3 and probes["temp_max"] == 2
+    assert "probe_4" not in probes and "probe_8" not in probes
+    minus_one = struct.pack("<h", -10)
+    assert unpack("VCU", "rBodyTemp", minus_one, signed_temperatures=True) == {"vcu_rbodytemp": -1}
+    # The other models keep the reading that their testers confirmed.
+    assert unpack("VCU", "rBodyTemp", minus_one) == {}
+    assert [key for key, m in MODELS.items() if m.signed_temperatures] == ["gt3_d"]
+
+
+def test_battery_temperature_name():
+    def name(model):
+        return next(
+            d.translation_key for d in descriptions_for(MODELS[model]) if d.key == "vcu_rbodytemp"
+        )
+
+    assert name("gt3_d") == "vcu_battery_temperature"
+    assert name("zt3_pro") == name("f3") == name("max_g3") == "vcu_rbodytemp"
+
+
 def test_charge_direction():
     values = {"vcu_rspeed": 0, "bms1_rbmsvolt": 51, "bms1_rbmscur": -2}
     assert derived(values, "unknown") == {"bms1_power": -102}
@@ -111,7 +133,8 @@ def test_translations_and_metadata():
         translation = json.loads((ROOT / name).read_text())
         assert translation["title"] == "ha-ninebot-x3"
         content = translation["entity"]
-        assert set(content["sensor"]) == set(keys)
+        # Only the GT3 D is known to report the battery temperature in VCU 0x6B.
+        assert set(content["sensor"]) == {*keys, "vcu_battery_temperature"}
         assert set(content["binary_sensor"]) == set(FLAGS)
         assert set(content["button"]) == {"refresh"}
         # Home Assistant looks up the shared pairing texts separately for the options dialog.

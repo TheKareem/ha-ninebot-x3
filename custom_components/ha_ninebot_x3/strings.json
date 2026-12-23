@@ -214,6 +214,9 @@
       "vcu_rbodytemp": {
         "name": "Controller temperature"
       },
+      "vcu_battery_temperature": {
+        "name": "Battery temperature (vehicle controller)"
+      },
       "vcu_rmaintaincode": {
         "name": "Maintenance code"
       },

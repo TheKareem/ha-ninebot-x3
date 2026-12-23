@@ -214,6 +214,9 @@
       "vcu_rbodytemp": {
         "name": "Temperatur Steuergerät"
       },
+      "vcu_battery_temperature": {
+        "name": "Akkutemperatur laut Fahrzeugsteuerung"
+      },
       "vcu_rmaintaincode": {
         "name": "Wartungscode"
       },
