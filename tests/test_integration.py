@@ -564,6 +564,10 @@ async def test_shfw_sensors_only_with_shfw(tmp_path, monkeypatch, caplog):
                 if "_shfw_" in e.unique_id
             }
 
+        def stock_only():
+            found = registry.entities.get_entries_for_config_entry_id(entry.entry_id)
+            return {e.unique_id.removeprefix(f"{SERIAL}_") for e in found} & shfw.STOCK_ONLY
+
         async def poll(full=False):
             coord = entry.runtime_data
             coord._due = 0
@@ -583,6 +587,7 @@ async def test_shfw_sensors_only_with_shfw(tmp_path, monkeypatch, caplog):
 
         # Silent: no sensors, not even disabled ones, and no question while parked.
         assert states() == {} and asked() == 1
+        assert stock_only() == shfw.STOCK_ONLY
         await poll()
         assert states() == {} and asked() == 1
         scooter.registers[speed] = "6400"
@@ -595,7 +600,8 @@ async def test_shfw_sensors_only_with_shfw(tmp_path, monkeypatch, caplog):
             await poll()
             await restart()
             assert states() == {}
-        # SHFW is found on a ride.
+            assert stock_only() == shfw.STOCK_ONLY
+        # SHFW is found on a ride. The readings it leaves outdated disappear.
         scooter.registers[block] = (live + struct.pack("<3h", 450, 387, 12)).hex()
         await poll()
         assert states() == {
@@ -604,6 +610,7 @@ async def test_shfw_sensors_only_with_shfw(tmp_path, monkeypatch, caplog):
             "power_reduction": "12",
             "trip_energy": "1234",
         }
+        assert stock_only() == set()
         # Parked with a sleeping motor controller: only the momentary value disappears.
         scooter.registers[speed] = "0000"
         scooter.silent = {0x02}
@@ -617,9 +624,15 @@ async def test_shfw_sensors_only_with_shfw(tmp_path, monkeypatch, caplog):
             await poll()
             assert states() == parked
         await restart()
-        assert states() == parked
+        assert states() == parked and stock_only() == set()
         diagnostics = await async_get_config_entry_diagnostics(hass, entry)
         assert diagnostics["shfw_seen"] is True and diagnostics["shfw_answer"] is None
+        assert diagnostics["readings"]["shfw"] == {
+            "shfw_motor_temperature": 45.0,
+            "shfw_controller_temperature": 38.7,
+            "shfw_power_reduction": None,
+            "shfw_trip_energy": 1234,
+        }
         # One reply without the marker hides the values. SHFW may still be starting.
         shfw_reply, scooter.registers[block] = scooter.registers[block], "00" * 28
         scooter.silent = set()
@@ -633,10 +646,11 @@ async def test_shfw_sensors_only_with_shfw(tmp_path, monkeypatch, caplog):
         await poll()
         await poll()
         assert set(states().values()) == {"unavailable"}
+        assert stock_only() == set()
         await poll()
-        assert states() == {}
+        assert states() == {} and stock_only() == shfw.STOCK_ONLY
         await restart()
-        assert states() == {}
+        assert states() == {} and stock_only() == shfw.STOCK_ONLY
         # They come back with SHFW, and also go if nobody answers during a ride.
         scooter.registers[block] = shfw_reply
         await poll(full=True)
@@ -646,7 +660,39 @@ async def test_shfw_sensors_only_with_shfw(tmp_path, monkeypatch, caplog):
         for _ in range(3):
             assert len(states()) == 4
             await poll()
-        assert states() == {}
+        assert states() == {} and stock_only() == shfw.STOCK_ONLY
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_answer_open_questions_without_identity(tmp_path, monkeypatch, caplog):
+    scooter = simulated_scooter()
+    scooter.registers[protocol.ADDRESS["BMS1"], 0x02] = b"BATTERY0000001".hex()
+    scooter.registers[protocol.ADDRESS["BMS1"], 0x0E] = "6841"
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        entry = (await attempt(hass, flow_id))["result"]
+        await hass.async_block_till_done(wait_background_tasks=True)
+        coord = entry.runtime_data
+        shared = await async_get_config_entry_diagnostics(hass, entry)
+        assert shared["firmware"] == {"vcu_rctrlv": "1.2.3", "bms1_rbmsver": "4.1.6.8"}
+        readings = shared["readings"]
+        assert readings["trip"]["vcu_rsinglemileage"] == 12.3
+        assert readings["charging"]["charging"] is coord.data["charging"]
+        assert readings["energy"]["bms1_rbmscyclecountlt"] is not None
+        # Every listed key exists, so a typo cannot hide behind null.
+        known = {
+            e.unique_id.removeprefix(f"{SERIAL}_") for e in er.async_get(hass).entities.values()
+        }
+        assert {k for keys in readings.values() for k in keys} <= known | set(shfw.KEYS)
+        text = json.dumps(shared, default=str)
+        secrets = (SERIAL, ADDRESS, entry.data["password"], "BATTERY0000001", b"BATTERY".hex())
+        assert all(secret not in text for secret in secrets)
+        # Out of range, momentary readings must not look current.
+        monkeypatch.setattr(bluetooth, "async_last_service_info", Mock(return_value=None))
+        await coord.async_refresh()
+        shared = await async_get_config_entry_diagnostics(hass, entry)
+        assert shared["readings"]["charging"]["charging"] is None
+        assert shared["readings"]["trip"]["vcu_rsinglemileage"] == 12.3
+        assert shared["firmware"]
 
 
 @pytest.mark.asyncio

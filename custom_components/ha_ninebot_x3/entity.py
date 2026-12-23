@@ -1,9 +1,36 @@
 """One HA device per scooter, stable IDs across address changes."""
 
+from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
+
+
+def follow_shfw(entry, platform, create, descriptions, async_add_entities, *, running):
+    """Offer these entities only while the scooter runs SHFW, or only while it does not."""
+    coordinator = entry.runtime_data
+    registry = er.async_get(coordinator.hass)
+    added = False
+
+    @callback
+    def update():
+        nonlocal added
+        if coordinator.has_shfw is running:
+            if not added:
+                added = True
+                async_add_entities(create(coordinator, d) for d in descriptions)
+            return
+        added = False
+        for description in descriptions:
+            if entity_id := registry.async_get_entity_id(
+                platform, DOMAIN, f"{coordinator.name_ble}_{description.key}"
+            ):
+                registry.async_remove(entity_id)
+
+    entry.async_on_unload(coordinator.async_add_listener(update))
+    update()
 
 
 class X3Entity(CoordinatorEntity):

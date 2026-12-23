@@ -26,6 +26,8 @@ KEYS = (
     "shfw_power_reduction",
     "shfw_trip_energy",
 )
+# SHFW never updates the service code, and its cautious range is not 80 % of the range.
+STOCK_ONLY = {"vcu_rmaintaincode", "vcu_rprecisemileage", "maintenance"}
 
 
 def decode(block):
