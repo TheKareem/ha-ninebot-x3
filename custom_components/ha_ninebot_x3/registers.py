@@ -117,6 +117,18 @@ FIELDS = {
     "rRideTime": ("Fahrzeit", "s", 1, 0, 0xFFFFFFFE),
     "rBodyTemp": ("Steuergerät", "°C", 10, 0, 150),
 }
+# Only true at the moment of reading, so never shown without a current measurement.
+LIVE = {
+    "vcu_rspeed",
+    "bms1_rbmscur",
+    "bms1_power",
+    "bms1_rtimefull",
+    "bms1_rchargestatus",
+    "bms2_rbmscur",
+    "bms2_power",
+    "charging",
+    "charge_power",
+}
 VERSIONS = {"rCtrlV", "rMCUV", "rBmsV", "rBms2V", "rBleV", "rBmsVer", "rTftV"}
 
 
