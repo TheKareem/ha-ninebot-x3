@@ -262,7 +262,12 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
             assert read.await_count == 4
         latest.return_value = None
         await coord.async_refresh()
-        assert hass.states.get(lookup["bms1_rbmssoc"]).state == "unavailable"
+        # Out of range: the last readings stay, momentary ones do not.
+        assert hass.states.get(lookup["bms1_rbmssoc"]).state == "95"
+        assert hass.states.get(lookup["fault"]).state == "off"
+        for key in ("vcu_rspeed", "bms1_rbmscur", "bms1_power", "rssi", "refresh"):
+            assert hass.states.get(lookup[key]).state == "unavailable"
+        assert hass.states.get(lookup["last_poll_ok"]).state == "off"
         assert hass.states.get(lookup["in_range"]).state == "off"
         latest.return_value = info
         await coord.async_refresh()
@@ -272,7 +277,8 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         coord._force = True
         await coord.async_refresh()
         assert coord.data["status"] == "failed" and coord.data["failures"] == 1
-        assert hass.states.get(lookup["cell_delta"]).state == "unavailable"
+        assert hass.states.get(lookup["cell_delta"]).state == "2"
+        assert hass.states.get(lookup["vcu_rspeed"]).state == "unavailable"
         calls = len(session.calls)
         await coord.async_refresh()
         assert len(session.calls) == calls
@@ -375,8 +381,8 @@ async def pairing_home(tmp_path, monkeypatch, scooter, *, key=""):
     )
     monkeypatch.setattr(bluetooth, "async_last_service_info", Mock(return_value=info))
     monkeypatch.setattr(bluetooth, "async_ble_device_from_address", Mock(return_value=RADIO))
-    monkeypatch.setattr(bluetooth, "async_register_callback", Mock(return_value=Mock()))
-    monkeypatch.setattr(bluetooth, "async_track_unavailable", Mock(return_value=Mock()))
+    monkeypatch.setattr(bluetooth, "async_register_callback", Mock(return_value=lambda: None))
+    monkeypatch.setattr(bluetooth, "async_track_unavailable", Mock(return_value=lambda: None))
     monkeypatch.setattr(pairing, "establish_connection", scooter.connect)
     monkeypatch.setattr(library, "establish_connection", scooter.connect)
     monkeypatch.setattr(pairing, "CONFIRM_SECONDS", 0.05)
@@ -470,6 +476,55 @@ async def test_paired_entry_polls_without_another_password(tmp_path, monkeypatch
         # Password and login frames always fit in one write on this link.
         assert all(link.writes[1] in (27, 29) for link in scooter.links)
         assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+async def test_last_values_survive_a_restart_out_of_range(tmp_path, monkeypatch, caplog):
+    scooter = simulated_scooter()
+    second = {0x02: b"BATTERY0000002".hex(), 0x8C: "d914", 0x8D: "38ff"}
+    scooter.registers[protocol.ADDRESS["BMS1"], 0x02] = b"BATTERY0000001".hex()
+    scooter.registers.update({(protocol.ADDRESS["BMS2"], k): v for k, v in second.items()})
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        entry = (await attempt(hass, flow_id))["result"]
+        await hass.async_block_till_done()
+        hass.config_entries.async_update_entry(entry, options={"second_battery": True})
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+        def state(key):
+            found = er.async_get(hass).entities.get_entries_for_config_entry_id(entry.entry_id)
+            entity = next(e for e in found if e.unique_id == f"{SERIAL}_{key}")
+            return hass.states.get(entity.entity_id).state
+
+        kept = ("bms1_rbmssoc", "bms2_rbmsvolt", "cell_01", "vcu_rctrlv", "fault")
+        kept += ("last_success", "last_seen")
+        before = {key: state(key) for key in kept}
+        assert "unavailable" not in before.values()
+        assert state("bms2_rbmscur") == "-2.0"
+        polls = len(scooter.links)
+        files = list((tmp_path / ".storage").glob(f"{DOMAIN}.last_values_*"))
+        assert len(files) == 1
+        text = files[0].read_text()
+        assert all(s not in text for s in (SERIAL, ADDRESS, entry.data["password"]))
+
+        monkeypatch.setattr(bluetooth, "async_last_service_info", Mock(return_value=None))
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        refresh = coordinator.X3Coordinator.async_request_refresh
+        monkeypatch.setattr(coordinator.X3Coordinator, "async_request_refresh", AsyncMock())
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        # Before the first refresh, reachability is not known yet.
+        assert {key: state(key) for key in kept} == before
+        assert state("in_range") == "unavailable"
+        monkeypatch.setattr(coordinator.X3Coordinator, "async_request_refresh", refresh)
+        await entry.runtime_data.async_refresh()
+        assert {key: state(key) for key in kept} == before
+        assert state("in_range") == "off" and state("status") == "offline"
+        for key in ("vcu_rspeed", "bms1_rbmscur", "bms1_power", "bms2_rbmscur", "bms2_power"):
+            assert state(key) == "unavailable"
+        assert len(scooter.links) == polls
+
+        await hass.config_entries.async_remove(entry.entry_id)
+        assert not files[0].exists()
 
 
 @pytest.mark.asyncio

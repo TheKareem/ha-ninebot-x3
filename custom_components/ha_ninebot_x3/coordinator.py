@@ -14,6 +14,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ADDRESS, CONF_PASSWORD
 from homeassistant.core import callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
@@ -21,8 +22,14 @@ from . import protocol
 from .const import DOMAIN
 from .polling import polling_options
 from .profiles import entry_model
+from .registers import LIVE
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def last_values_store(hass, entry):
+    """The last readings of one scooter, kept across restarts."""
+    return Store(hass, 1, f"{DOMAIN}.last_values_{entry.entry_id}", atomic_writes=True)
 
 
 class X3Coordinator(DataUpdateCoordinator[dict]):
@@ -47,6 +54,8 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
         self._detail_due = 0.0
         self._fast = {}
         self._detail = {}
+        self._held = {}
+        self._store = last_values_store(hass, entry)
         self._last_success = None
         self._last_seen = None
         self._last_ad = None
@@ -57,6 +66,30 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
         self._blocked = False
         self._active_task = None
         self.has_second = False
+
+    async def restore(self):
+        """Show the readings from before a restart until the scooter answers again."""
+        saved = await self._store.async_load()
+        if saved is None:
+            return
+        self._held = saved["values"]
+        self._last_success = dt_util.parse_datetime(saved["last_success"])
+        self._last_seen = dt_util.parse_datetime(saved["last_seen"])
+        self.has_second = any(key.startswith("bms2_") for key in self._held)
+        # Reachability stays unknown until the first refresh.
+        self.data = self._held | {
+            "last_success": self._last_success,
+            "last_seen": self._last_seen,
+        }
+
+    async def _save(self):
+        await self._store.async_save(
+            {
+                "values": self._held,
+                "last_success": self._last_success.isoformat(),
+                "last_seen": self._last_seen.isoformat(),
+            }
+        )
 
     @callback
     def listen(self):
@@ -121,6 +154,10 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
             "failures": self._errors,
         }
 
+    def _last_known(self, info):
+        """Without a current measurement, keep everything except momentary readings."""
+        return self._held | self._status(info)
+
     def _schedule_poll(self, seconds):
         """Set HA's next wakeup relative to the end of the BLE transaction."""
         self._due = monotonic() + seconds if seconds else float("inf")
@@ -131,17 +168,20 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
         forced, self._force = self._force, False
         info = bluetooth.async_last_service_info(self.hass, self.address, connectable=True)
         if self._blocked:
-            return self._status(info)
+            return self._last_known(info)
         device = (
             bluetooth.async_ble_device_from_address(self.hass, self.address, connectable=True)
             if info
             else None
         )
         if device is None:
+            if self._state != "offline" and self._last_success:
+                # Also keep the time of the last sighting, which is newer than the last poll.
+                await self._save()
             self._absent = True
             self._state = "offline"
             self.update_interval = timedelta(seconds=30)
-            return self._status(None)
+            return self._last_known(None)
         arrived, self._absent = self._absent, False
         if not forced and not arrived and now < self._due:
             # HA aligns coordinator ticks to a second boundary. A slightly early
@@ -149,7 +189,7 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
             if self._due != float("inf"):
                 self.update_interval = timedelta(seconds=max(1, self._due - now))
             if self._state != "ok":
-                return self._status(info)
+                return self._last_known(info)
             # Do not keep presenting stale live telemetry with parked polling disabled.
             if (
                 self._due == float("inf")
@@ -157,7 +197,7 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
                 and (dt_util.utcnow() - self._last_success) > timedelta(minutes=15)
             ):
                 self._state = "stale"
-                return self._status(info)
+                return self._last_known(info)
             return self.data | self._status(info)
         full = forced or now >= self._detail_due
         self._active_task = self.hass.async_create_task(
@@ -178,7 +218,7 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
         except sc.AuthenticationFailed, sc.PairingRequired:
             self._state = "invalid_auth"
             self._blocked = True
-            self.data = self._status(info)
+            self.data = self._last_known(info)
             raise ConfigEntryAuthFailed("Ninebot X3 BLE authentication failed") from None
         except (
             sc.ScootScootError,
@@ -192,7 +232,7 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
             self._state = "busy" if isinstance(exc, sc.VehicleBusy) else "failed"
             if self._errors == 1:
                 _LOGGER.debug("Ninebot X3 poll failed (%s)", type(exc).__name__)
-            return self._status(info)
+            return self._last_known(info)
         finally:
             self._active_task = None
 
@@ -213,7 +253,11 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
             else self.options["parked_seconds"]
         )
         self._schedule_poll(interval)
-        return self._fast | self._detail | self._status(info)
+        values = self._fast | self._detail
+        status = self._status(info)
+        self._held = self._held | {k: v for k, v in values.items() if k not in LIVE}
+        await self._save()
+        return values | status
 
 
 type X3Entry = ConfigEntry[X3Coordinator]
