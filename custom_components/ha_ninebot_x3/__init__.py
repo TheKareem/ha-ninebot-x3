@@ -6,7 +6,7 @@ from homeassistant.helpers import config_validation as cv
 
 from . import pairing
 from .const import DOMAIN
-from .coordinator import X3Coordinator, X3Entry
+from .coordinator import X3Coordinator, X3Entry, last_values_store
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = (Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON)
@@ -14,6 +14,7 @@ PLATFORMS = (Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON)
 
 async def async_setup_entry(hass: HomeAssistant, entry: X3Entry) -> bool:
     coordinator = entry.runtime_data = X3Coordinator(hass, entry)
+    await coordinator.restore()
     coordinator.listen()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # Retain interrupted pairing data until HA has accepted a verified entry.
@@ -30,5 +31,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: X3Entry) -> bool:
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: X3Entry) -> None:
+    await last_values_store(hass, entry).async_remove()
     if entry.unique_id:
         await pairing.pending_store(hass, entry.unique_id).async_remove()
