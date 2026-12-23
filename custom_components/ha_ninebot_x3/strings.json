@@ -112,6 +112,17 @@
   "options": {
     "step": {
       "init": {
+        "title": "Configure scooter",
+        "menu_options": {
+          "settings": "Polling and battery",
+          "reconnect": "Reconnect"
+        },
+        "menu_option_descriptions": {
+          "settings": "Set polling intervals, secondary battery and charging current.",
+          "reconnect": "Pairs the scooter again and sets a new BLE key. You need to press the button on the scooter."
+        }
+      },
+      "settings": {
         "title": "Polling and battery",
         "description": "Use whole seconds. Set both polling intervals to the same value for a fixed rate. A parked interval of 0 disables periodic reads while parked. Short intervals increase battery use. Diagnostics run with the next eligible read. Choose the current direction only after testing while charging.",
         "data": {
@@ -121,10 +132,40 @@
           "second_battery": "Check secondary battery",
           "charge_sign": "Charging current sign"
         }
+      },
+      "pair_again": {
+        "title": "Pair {model} · {suffix}",
+        "description": "1. Check the last four serial characters and BLE address **{address}**.\n2. Switch on the parked scooter and disconnect other Bluetooth apps.\n3. Confirm below, then press the scooter button once when prompted on its display. You have 60 seconds to respond.\n\n**Each pairing attempt creates a new BLE password.** Other apps may lose access. Home Assistant verifies the connection and stores the password locally.",
+        "data": {
+          "confirm": "I authorize new pairing and accept that other apps may lose access."
+        }
       }
     },
     "error": {
-      "whole_seconds": "Enter whole seconds."
+      "busy": "Scooter busy. Disconnect other Bluetooth apps.",
+      "unavailable": "No active adapter or proxy in range.",
+      "consent_required": "Confirm new pairing to continue.",
+      "pair_reconnect_protocol": "Home Assistant received no pairing confirmation. It reconnected, but the scooter's login reply was unexpected or failed validation. Whether the new password was stored is unknown. The log entry \"Pairing attempt\" names the failed step.",
+      "pair_reconnect_rejected": "Home Assistant received no pairing confirmation, and the scooter rejected the new password on reconnect. Disconnect other Bluetooth apps and start a new pairing attempt.",
+      "pair_reconnect_failed": "Home Assistant received no pairing confirmation, and the Bluetooth connection for verification failed or went unanswered. Check signal range and available proxy connections, then start a new pairing attempt.",
+      "pair_password_kept": "The scooter already holds a password and answered neither the new password nor the login with it. The connection itself worked. It probably kept its previous password. Trying again is unlikely to help.",
+      "pair_reconnect_no_reading": "Home Assistant received no pairing confirmation. Login with the new password succeeded, but Home Assistant could not verify the serial number and a reading. Check the scooter model and Bluetooth connection.",
+      "pair_verify_protocol": "The scooter confirmed pairing, but its login reply on reconnect was unexpected or failed validation. The log entry \"Pairing attempt\" names the failed step.",
+      "pair_rejected": "The scooter declined pairing or login. Disconnect other apps and check the model.",
+      "pair_storage": "Could not save the local recovery password. Check disk space and write permissions.",
+      "pair_wrong_device": "Serial number mismatch. No password was set. Check the selected device.",
+      "pair_failed": "Connection or measurement failed. Check Bluetooth range and start a new pairing attempt.",
+      "whole_seconds": "Enter whole seconds.",
+      "pair_verify_failed": "The scooter confirmed pairing, but the Bluetooth connection for verification failed. Check signal range and available proxy connections.",
+      "pair_no_reading": "Login succeeded, but Home Assistant could not verify the serial number and a reading. Check the scooter model and Bluetooth connection."
+    },
+    "progress": {
+      "press_button": "**Scooter · {suffix}** — Home Assistant is connecting. Press the button **once** when the scooter display prompts you. Keep the scooter on and this dialog open. Confirmation can take up to 60 seconds.",
+      "verify": "**Scooter · {suffix}** — Pairing confirmed. Home Assistant is reconnecting and checking a reading. No further button press is needed.",
+      "verify_missing": "**Scooter · {suffix}** — No confirmation received. Home Assistant is checking whether the scooter saved the new password. Keep the scooter on and leave the button alone."
+    },
+    "abort": {
+      "reconnect_successful": "Scooter reconnected. The new BLE key is saved."
     }
   },
   "selector": {

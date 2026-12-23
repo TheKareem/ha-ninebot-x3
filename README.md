@@ -41,11 +41,13 @@ Bei der Auswahl des Scooters gibt es das optionale Feld **BLE-Schlüssel**. Ein 
 - **Feld leer** – Der Assistent koppelt wie unten beschrieben und setzt ein neues Passwort.
 - **Schlüssel eingetragen** – Home Assistant meldet sich mit diesem Schlüssel an und prüft Seriennummer und Messwert. Das Passwort im Scooter bleibt unverändert, auch wenn die Anmeldung fehlschlägt. Ein Tastendruck ist nicht nötig, und andere Apps mit demselben Schlüssel behalten ihren Zugang.
 
-Der Schlüssel besteht aus 32 Hexadezimalzeichen (16 Byte). Leerzeichen, Doppelpunkte und Bindestriche dazwischen werden ignoriert. Lehnt der Scooter den Schlüssel ab, kannst du ihn korrigieren oder das Feld leeren und neu koppeln. **Neu konfigurieren** und die erneute Anmeldung koppeln weiterhin immer neu.
+Der Schlüssel besteht aus 32 Hexadezimalzeichen (16 Byte). Leerzeichen, Doppelpunkte und Bindestriche dazwischen werden ignoriert. Lehnt der Scooter den Schlüssel ab, kannst du ihn korrigieren oder das Feld leeren und neu koppeln. **Neu verbinden**, **Neu konfigurieren** und die erneute Anmeldung koppeln weiterhin immer neu.
 
 ### Neu koppeln
 
-Home Assistant erzeugt bei jeder bestätigten Kopplung ein neues zufälliges 16-Byte-Passwort. Das gilt auch beim Wiederholen, bei **Neu konfigurieren** und bei erneuter Anmeldung. **Andere Apps können dadurch ihren Zugang verlieren.** Das Ändern der Abfrageintervalle unter **Konfigurieren** erfordert keine neue Kopplung.
+Home Assistant erzeugt bei jeder bestätigten Kopplung ein neues zufälliges 16-Byte-Passwort. Das gilt auch beim Wiederholen, bei **Neu verbinden**, bei **Neu konfigurieren** und bei erneuter Anmeldung. **Andere Apps können dadurch ihren Zugang verlieren.** Das Ändern der Abfrageintervalle unter **Konfigurieren → Abfragen und Akku** erfordert keine neue Kopplung.
+
+Für einen bereits eingerichteten Scooter öffne **Einstellungen → Geräte & Dienste → ha-ninebot-x3 → Konfigurieren → Neu verbinden** und beginne bei Schritt 2. Abfrageintervalle, Entitäten und Verlauf bleiben erhalten. Der bisherige Schlüssel wird erst ersetzt, wenn die Anmeldung mit dem neuen geprüft ist.
 
 1. Wähle deinen Scooter aus. Bei einem unbekannten BLE-Namen wählst du zusätzlich das Modell vom Typenschild. Home Assistant wählt das BLE-Protokoll automatisch anhand des Modellprofils aus. Bei bestehenden Einträgen bleibt die bereits bestätigte Protokollversion erhalten.
 2. Prüfe die BLE-Adresse und die letzten vier Zeichen der Seriennummer. Bleibe neben dem eingeschalteten, stehenden Scooter und trenne andere Bluetooth-Apps.
@@ -94,9 +96,9 @@ Vorausgesetzt werden Home Assistant Core ab **2026.12.0**, die Bluetooth-Integra
 2. Starte Home Assistant vollständig neu.
 3. Schalte den Scooter ein und trenne andere aktive Bluetooth-Verbindungen zum Scooter. Öffne **Einstellungen → Geräte & Dienste**. Richte das entdeckte Gerät ein. Alternativ wähle **Integration hinzufügen → ha-ninebot-x3** und das Fahrzeug anhand der letzten vier Zeichen aus.
 4. Folge dem [Kopplungsassistenten](#kopplungsassistent) und bestätige die Aufforderung am Scooter.
-5. Prüfe nach der ersten Abfrage **Akkustand**, **Akkuspannung**, **Zellspannungsdifferenz** und den Zeitstempel der letzten erfolgreichen Abfrage. Unter **Konfigurieren** kannst du Intervalle und optionale Messungen anpassen.
+5. Prüfe nach der ersten Abfrage **Akkustand**, **Akkuspannung**, **Zellspannungsdifferenz** und den Zeitstempel der letzten erfolgreichen Abfrage. Unter **Konfigurieren → Abfragen und Akku** kannst du Intervalle und optionale Messungen anpassen.
 
-Das Passwort wird wie andere Zugangsdaten im lokalen Konfigurationseintrag gespeichert. Beschränke den Zugriff auf `.storage` und schütze die Backups. Teile weder den Sitzungsexport noch Konfigurationseinträge in einem Issue. Die integrierte Diagnose enthält nur Statusdaten, Optionen und Feldnamen. **Neu konfigurieren** startet die Einrichtung einer neuen Kopplung.
+Das Passwort wird wie andere Zugangsdaten im lokalen Konfigurationseintrag gespeichert. Beschränke den Zugriff auf `.storage` und schütze die Backups. Teile weder den Sitzungsexport noch Konfigurationseinträge in einem Issue. Die integrierte Diagnose enthält nur Statusdaten, Optionen und Feldnamen. **Konfigurieren → Neu verbinden** und **Neu konfigurieren** starten eine neue Kopplung.
 
 ### HACS
 
@@ -137,7 +139,7 @@ Die folgenden Beobachtungen beziehen sich auf das erprobte GT3-D-Profil. Der Fun
 
 ## Intervalle und Ausfälle
 
-Stelle die Zeiten bei der Einrichtung oder später unter **Einstellungen → Geräte & Dienste → ha-ninebot-x3 → Konfigurieren** für jeden Scooter einzeln ein. Alle Angaben sind ganze Sekunden.
+Stelle die Zeiten bei der Einrichtung oder später unter **Einstellungen → Geräte & Dienste → ha-ninebot-x3 → Konfigurieren → Abfragen und Akku** für jeden Scooter einzeln ein. Alle Angaben sind ganze Sekunden.
 
 | Einstellung | Standard | Bereich | Verwendung |
 | --- | ---: | ---: | --- |

@@ -8,7 +8,7 @@ import probatio as vol
 import scootscoot as sc
 from bleak.exc import BleakError
 from homeassistant.components import bluetooth
-from homeassistant.const import CONF_ADDRESS
+from homeassistant.const import CONF_ADDRESS, CONF_PASSWORD
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 
@@ -16,6 +16,7 @@ from . import pairing, protocol
 from .const import DOMAIN
 from .pairing_log import PairingTrace, fault
 from .polling import interval_errors, intervals, polling_fields, polling_options
+from .profiles import entry_model
 
 RECONNECT_DELAY = 2
 KEY_FIELD = "ble_key"
@@ -32,7 +33,10 @@ def key_field(text):
 
 
 class PairingFlow:
-    """Shared by initial setup, reauthentication and reconfiguration."""
+    """Shared by initial setup, reauthentication, reconfiguration and the options dialog.
+
+    Subclasses provide `_flows`, the manager running this flow, and `_finish_credentials`.
+    """
 
     _ble_key = None  # An existing key from the user. None means pairing a new one.
     _key_text = ""
@@ -48,6 +52,11 @@ class PairingFlow:
             return {KEY_FIELD: "bad_key"}
         self._ble_key = bytes.fromhex(match[1])
         return {}
+
+    async def _guide_entry(self, step, entry):
+        return await self._guide(
+            step, entry, entry.unique_id, entry.data[CONF_ADDRESS], entry_model(entry)
+        )
 
     async def _guide(self, step, entry, name, address, model):
         self._pair_entry = entry
@@ -157,10 +166,12 @@ class PairingFlow:
             self._pair_source,
             self._pair_entry,
             self._name,
-            self._address,
-            self._pair_key,
-            self._model,
-            self._generation,
+            {
+                CONF_ADDRESS: self._address,
+                CONF_PASSWORD: self._pair_key.hex(),
+                "profile": self._model.key,
+                "generation": self._generation,
+            },
         )
 
     async def _run_assistant(self):
@@ -259,7 +270,7 @@ class PairingFlow:
         # Refresh the progress text while retaining the same cancellable task and lock.
         self._pair_action = "verify" if result.confirmed else "verify_missing"
         trace.step("verify_confirmed" if result.confirmed else "verify_missing")
-        await self.hass.config_entries.flow.async_configure(self.flow_id)
+        await self._flows.async_configure(self.flow_id)
         # A proxy can briefly lose the route while the scooter resumes advertising.
         trace.step("reconnect_delay")
         await asyncio.sleep(RECONNECT_DELAY)
