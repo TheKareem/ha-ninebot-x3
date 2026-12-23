@@ -1,7 +1,8 @@
 """Extra readings of scooters that run the custom firmware SHFW. Read-only.
 
-Registers and scales come from a static analysis of SHFW 5.0.1 for the GT3. SHFW reports
-the same firmware versions as the original, so only its own marker identifies it.
+Registers and scales come from a static analysis of SHFW 5.0.1. The vehicle
+controller was compared for the GT3, ZT3, G3 and F3, the motor controller firmware is
+shared. Firmware versions do not identify SHFW, only its own marker does.
 """
 
 import struct

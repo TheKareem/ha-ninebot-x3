@@ -29,7 +29,7 @@ class ScooterModel:
     ble: int = 0x04
     # The meaning of the registers was traced in this model's VCU and BMS firmware.
     known_firmware: bool = False
-    # SHFW was analysed for the GT3 only. Other models are never asked for it.
+    # SHFW 5.0.1 exists for these models. Others are never asked for it.
     may_run_shfw: bool = False
 
     def transport(self, generation):
@@ -107,6 +107,7 @@ MODELS = {
             258,
             13,
             known_firmware=True,
+            may_run_shfw=True,
         ),
         ScooterModel(
             "f3",
@@ -115,9 +116,16 @@ MODELS = {
             259,
             13,
             known_firmware=True,
+            may_run_shfw=True,
         ),
         ScooterModel(
-            "zt3_pro", "Segway ZT3 Pro", ("1K1E", "1K1D", "1K1I"), 256, 13, known_firmware=True
+            "zt3_pro",
+            "Segway ZT3 Pro",
+            ("1K1E", "1K1D", "1K1I"),
+            256,
+            13,
+            known_firmware=True,
+            may_run_shfw=True,
         ),
         ScooterModel("e3", "Ninebot E3 / E3 Pro", (), 261, 0, ble=0x21),
         ScooterModel("x3", "Ninebot X3", (), None, 0),

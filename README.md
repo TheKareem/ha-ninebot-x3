@@ -12,7 +12,7 @@ Home Assistant integration for **third-generation Segway and Ninebot scooters**.
 - **Last readings stay visible** while the scooter is disconnected, even after a restart. Momentary values such as speed and current become unavailable.
 - **Adjustable polling intervals** for each scooter and a button to refresh right away
 - **Dashboard card** with a picture of your scooter
-- **More values with SHFW** (experimental): motor and controller temperature, power reduction and trip energy on GT3 models. These sensors only appear if the scooter runs this custom firmware.
+- **More values with SHFW** (experimental): motor and controller temperature, power reduction and trip energy on the GT3, MAX G3, F3 and ZT3 Pro. These sensors only appear if the scooter runs this custom firmware.
 - **Longer range** with ESPHome Bluetooth proxies
 
 The available values depend on the model. See the [full entity list](ENTITAETEN.md) (in German).

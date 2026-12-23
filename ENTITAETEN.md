@@ -188,7 +188,7 @@ GT3 D, MAX G3, F3 und ZT3 Pro melden das Laden selbst. Dort ist die Ladeleistung
 
 ## Nur mit der Firmware SHFW
 
-Diese Werte liest die Integration nur bei GT3 D, GT3 und GT3 Pro und nur, wenn dort die alternative Firmware SHFW läuft. Mit der Originalfirmware legt Home Assistant diese Entitäten nicht an, auch nicht deaktiviert. Die Register stammen aus der Untersuchung von SHFW 5.0.1 Beta für den GT3 und sind noch an keinem Scooter geprüft.
+Diese Werte liest die Integration bei GT3 D, GT3, GT3 Pro, MAX G3, F3 und ZT3 Pro und nur, wenn dort die alternative Firmware SHFW läuft. Mit der Originalfirmware legt Home Assistant diese Entitäten nicht an, auch nicht deaktiviert. Die Register stammen aus der Untersuchung von SHFW 5.0.1 Beta und sind noch an keinem Scooter geprüft.
 
 | Name | Einheit | Quelle | Aktiv | Schlüssel |
 |---|---|---|---|---|

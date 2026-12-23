@@ -394,6 +394,9 @@ def test_shfw_descriptions():
         "gt3_d",
         "gt3",
         "gt3_pro",
+        "max_g3",
+        "f3",
+        "zt3_pro",
     }
 
 
