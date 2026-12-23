@@ -12,7 +12,12 @@ from custom_components.ha_ninebot_x3 import protocol
 from custom_components.ha_ninebot_x3.binary_sensor import FLAGS
 from custom_components.ha_ninebot_x3.profiles import MODELS, NAME, PREFIXES, entry_model, identify
 from custom_components.ha_ninebot_x3.registers import derived, unpack
-from custom_components.ha_ninebot_x3.sensor import MAIN, SECONDARY, descriptions_for
+from custom_components.ha_ninebot_x3.sensor import (
+    MAIN,
+    OPTIONAL_PROBES,
+    SECONDARY,
+    descriptions_for,
+)
 
 ROOT = Path(__file__).parents[1] / "custom_components" / "ha_ninebot_x3"
 
@@ -104,7 +109,7 @@ async def test_second_pack(mirror, valid_voltage, confirmed):
 
 
 def test_translations_and_metadata():
-    keys = [d.key for d in (*MAIN, *SECONDARY)] + ["charge_power"]
+    keys = [d.key for d in (*MAIN, *SECONDARY)] + ["charge_power", *OPTIONAL_PROBES]
     keys.extend(f"cell_{i:02}" for i in range(14, 21))
     assert len(set(keys)) == len(keys)
     for name in ("strings.json", "translations/en.json", "translations/de.json"):

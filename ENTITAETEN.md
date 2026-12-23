@@ -106,11 +106,11 @@ VCU steht für Fahrzeugsteuerung, BMS für Batteriemanagement. Basiswerte werden
 | Akkutemperatur 1 | °C | BMS1 0x96 [1] | Ja | `probe_1` |
 | Akkutemperatur 2 | °C | BMS1 0x96 [2] | Ja | `probe_2` |
 | Akkutemperatur 3 | °C | BMS1 0x96 [3] | Ja | `probe_3` |
-| Akkutemperatur 4 | °C | BMS1 0x96 [4] | Nein | `probe_4` |
+| Akkutemperatur 4 | °C | BMS1 0x96 [4] | Falls vorhanden | `probe_4` |
 | Akkutemperatur 5 | °C | BMS1 0x96 [5] | Ja | `probe_5` |
 | Akkutemperatur 6 | °C | BMS1 0x96 [6] | Ja | `probe_6` |
 | Akkutemperatur 7 | °C | BMS1 0x96 [7] | Ja | `probe_7` |
-| Akkutemperatur 8 | °C | BMS1 0x96 [8] | Nein | `probe_8` |
+| Akkutemperatur 8 | °C | BMS1 0x96 [8] | Falls vorhanden | `probe_8` |
 | Niedrigste Zellspannung | V | Berechnet | Ja | `cell_min` |
 | Höchste Zellspannung | V | Berechnet | Ja | `cell_max` |
 | Zellspannungsdifferenz | mV | Berechnet | Ja | `cell_delta` |
@@ -176,7 +176,7 @@ Diese Beobachtungen beziehen sich auf das erprobte GT3-D-Profil.
 |---|---|
 | Hauptakku | Der Hauptsensor liest den BMS-Wert 0x8F. Der separate VCU-Wert 0x55 kann direkt nach dem Verbindungsaufbau abweichen. Die Integration liest bei mehr als fünf Prozentpunkten Abweichung oder bei einem Fehlercode nach zwei Sekunden erneut VCU-Akku, Reichweite und Fehlercode. |
 | Zellen | Die Zellspannungen stammen aus einem Block. Home Assistant zeigt sie mit drei Nachkommastellen an, also in der Auflösung des Scooters von einem Millivolt. Zusammenfassungen erscheinen nur bei vollständig plausiblen 13 bzw. 20 Zellgruppen. Die Differenz zur Packspannung ist vorzeichenbehaftet. |
-| Temperaturen | Acht BMS-Plätze, davon im Test sechs gültig. 4 und 8 lieferten 255 und sind voreingestellt deaktiviert. Die Temperatur des Steuergeräts kommt aus der VCU. |
+| Temperaturen | Acht BMS-Plätze, davon im Test sechs gültig. 4 und 8 lieferten 255, dort sitzt also vermutlich kein Fühler. Auch der F3 Pro liefert dort nichts. Home Assistant legt diese beiden Entitäten nur an, wenn der Scooter dort eine Temperatur misst. Die Temperatur des Steuergeräts kommt aus der VCU. |
 | Fahrdaten | Kilometerstand, Geschwindigkeit, geschätzte Reichweite, Betriebs- und Fahrzeit folgen dem GT3-D-Profil. Die Reichweite schwankt auch im Stand. Rohwerte von Fahrt und Modi sind optional. |
 | Leistung | Die Akkuleistung ist Spannung mal vorzeichenbehaftetem Strom. Um die geschätzte Ladeleistung und den Binärsensor für das Laden zu erhalten, während einer echten Ladung im Stand manuell aktualisieren und das gemessene Stromvorzeichen in den Optionen wählen. Erst oberhalb von 0,15 A in Laderichtung gilt Laden als aktiv. Bei Bewegung oder unbekannter Geschwindigkeit bleibt die Schätzung unverfügbar. Die Netzleistung des Ladegeräts ist damit nicht messbar. |
 | Alterung | Zyklen, Tiefentladungen, Kapazität und Restkapazität werden nach Profil angezeigt. Restkapazität geteilt durch Bezugsgröße beschreibt den Ladestand. Für die Akkugesundheit (SOH) ist keine verifizierte Kennzahl bekannt. |
