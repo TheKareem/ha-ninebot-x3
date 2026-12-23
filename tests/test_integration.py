@@ -22,7 +22,7 @@ from homeassistant.helpers import entity_registry as er
 from scootscoot import client as library
 from scootscoot.framing import CMD_AUTH, CMD_PRE_COMM, CMD_SET_PWD
 
-from custom_components.ha_ninebot_x3 import coordinator, pairing, pairing_flow, protocol
+from custom_components.ha_ninebot_x3 import card, coordinator, pairing, pairing_flow, protocol
 from custom_components.ha_ninebot_x3.const import DOMAIN
 from custom_components.ha_ninebot_x3.diagnostics import async_get_config_entry_diagnostics
 
@@ -47,6 +47,15 @@ class Session:
         return bytes.fromhex(raw) if raw else None
 
 
+def simulate_frontend(hass, monkeypatch):
+    """The dashboard card needs a web server, which these tests do not start."""
+    hass.config.components.update({"http", "frontend"})
+    hass.http = SimpleNamespace(async_register_static_paths=AsyncMock())
+    load_card = Mock()
+    monkeypatch.setattr(card, "add_extra_js_url", load_card)
+    return load_card
+
+
 @pytest.mark.asyncio
 async def test_real_ha_entry(tmp_path, monkeypatch):
     shutil.copytree(Path(__file__).parents[1] / "custom_components", tmp_path / "custom_components")
@@ -58,6 +67,7 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
     assert await bootstrap.async_load_base_functionality(hass)
     hass.config.components.add("bluetooth_adapters")
     hass.config.components.add("bluetooth")
+    load_card = simulate_frontend(hass, monkeypatch)
     info = SimpleNamespace(
         name=SERIAL, address=ADDRESS, connectable=True, device=RADIO, rssi=-66, time=monotonic()
     )
@@ -203,6 +213,10 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         entry = result["result"]
         await hass.async_block_till_done()
         assert entry.state == config_entries.ConfigEntryState.LOADED, entry.state
+        load_card.assert_called_once_with(
+            hass, f"/ha_ninebot_x3/ninebot-x3-card.js?v={card.fingerprint()}"
+        )
+        hass.http.async_register_static_paths.assert_awaited_once()
         coord = entry.runtime_data
         for _ in range(50):
             if coord.data.get("status") == "ok":
@@ -381,6 +395,7 @@ async def pairing_home(tmp_path, monkeypatch, scooter, *, key=""):
     await loader.async_get_custom_components(hass)
     assert await bootstrap.async_load_base_functionality(hass)
     hass.config.components.update({"bluetooth_adapters", "bluetooth"})
+    simulate_frontend(hass, monkeypatch)
     info = SimpleNamespace(
         name=SERIAL, address=ADDRESS, connectable=True, device=RADIO, rssi=-66, time=monotonic()
     )

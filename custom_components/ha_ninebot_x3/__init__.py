@@ -3,13 +3,20 @@
 from homeassistant.const import CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
 
 from . import pairing
+from .card import register_card
 from .const import DOMAIN
 from .coordinator import X3Coordinator, X3Entry, last_values_store
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = (Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    await register_card(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: X3Entry) -> bool:
