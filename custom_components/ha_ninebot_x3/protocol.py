@@ -9,7 +9,7 @@ import scootscoot as sc
 from .link import Scooter
 from .pairing_log import PairingTrace
 from .profiles import GT3_D, SERIAL, identify
-from .registers import SECOND, decode, derived, unpack
+from .registers import SECOND, decode, derived, unpack, without_unscaled_energy
 
 ADDRESS = {"VCU": 0x16, "BMS1": 0x07, "BMS2": 0x06, "BLE": 0x04, "TFT": 0x23}
 
@@ -66,12 +66,18 @@ async def validate(
                     if (
                         raw is not None
                         and len(raw) == size
-                        and unpack(board, field, raw, cells=model.cells)
+                        and read_field(model, board, field, raw)
                     ):
                         trace.step("reading_verified")
                         return
                     trace.step("response_missing" if raw is None else "response_invalid")
     raise NoMeasurements
+
+
+def read_field(model, board, field, raw):
+    return unpack(
+        board, field, raw, cells=model.cells, signed_temperatures=model.signed_temperatures
+    )
 
 
 def ensure_target(session, name):
@@ -137,7 +143,7 @@ async def read_session(session, *, full, secondary, charge_sign, model=GT3_D):
         values = {}
         for board, field, index, size in specs:
             raw = await read(board, index, size, attempts)
-            values.update(unpack(board, field, raw, cells=model.cells))
+            values.update(read_field(model, board, field, raw))
         return values
 
     fast = await block(model.basic, 2)
@@ -164,11 +170,11 @@ async def read_session(session, *, full, secondary, charge_sign, model=GT3_D):
     detail = None
     detected = None
     if full:
-        detail = await block(model.extra)
+        detail = without_unscaled_energy(await block(model.extra))
     if secondary and model.key == "gt3_d":
         # Never publish a mirrored primary BMS as a second battery.
         detected = await second_battery(read)
         if detected:
-            fast.update(await block(SECOND))
-    fast.update(derived(fast, charge_sign))
+            fast.update(without_unscaled_energy(await block(SECOND)))
+    fast.update(derived(fast, charge_sign, reports_status=model.reports_status))
     return Snapshot(fast, detail, detected)

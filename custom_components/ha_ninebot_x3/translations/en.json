@@ -214,6 +214,9 @@
       "vcu_rbodytemp": {
         "name": "Controller temperature"
       },
+      "vcu_battery_temperature": {
+        "name": "Battery temperature (vehicle controller)"
+      },
       "vcu_rmaintaincode": {
         "name": "Maintenance code"
       },
@@ -335,16 +338,16 @@
         "name": "Tail light (raw)"
       },
       "vcu_rprecisemileage": {
-        "name": "Precise mileage (raw)"
+        "name": "Cautious range (80 %)"
       },
       "vcu_rsinglemileage": {
-        "name": "Trip distance (raw)"
+        "name": "Trip distance"
       },
       "vcu_rrunningtime": {
         "name": "Current runtime (raw)"
       },
       "vcu_rsingleridetime": {
-        "name": "Trip duration (raw)"
+        "name": "Trip riding time"
       },
       "vcu_readdecmode": {
         "name": "Energy recovery (raw)"
@@ -407,10 +410,10 @@
         "name": "Secondary battery · BMS firmware"
       },
       "bms1_rmaxpower": {
-        "name": "Power limit (raw)"
+        "name": "Charge limit"
       },
       "bms2_rmaxpower": {
-        "name": "Secondary battery · Power limit (raw)"
+        "name": "Secondary battery · Charge limit"
       },
       "bms1_rbmsmoreinfolt": {
         "name": "BMS information (raw)"
@@ -419,10 +422,10 @@
         "name": "Secondary battery · BMS information (raw)"
       },
       "bms1_rbmsremaincapacitylt": {
-        "name": "Remaining capacity 8A (raw)"
+        "name": "Full capacity after aging"
       },
       "bms2_rbmsremaincapacitylt": {
-        "name": "Secondary battery · Remaining capacity 8A (raw)"
+        "name": "Secondary battery · Full capacity after aging"
       },
       "bms1_rbmsmanufacturedatelt": {
         "name": "Manufacturing date (raw)"
@@ -431,16 +434,16 @@
         "name": "Secondary battery · Manufacturing date (raw)"
       },
       "bms1_rbmsenergythroughputlt": {
-        "name": "Energy throughput (raw)"
+        "name": "Total energy discharged (unconfirmed)"
       },
       "bms2_rbmsenergythroughputlt": {
-        "name": "Secondary battery · Energy throughput (raw)"
+        "name": "Secondary battery · Total energy discharged (unconfirmed)"
       },
       "bms1_rbmscapacitythroughputlt": {
-        "name": "Capacity throughput (raw)"
+        "name": "Total capacity discharged (unconfirmed)"
       },
       "bms2_rbmscapacitythroughputlt": {
-        "name": "Secondary battery · Capacity throughput (raw)"
+        "name": "Secondary battery · Total capacity discharged (unconfirmed)"
       },
       "bms1_rbmsdeepdischargecountlt": {
         "name": "Deep discharges"
@@ -618,6 +621,24 @@
       },
       "cell_20": {
         "name": "Cell group 20"
+      },
+      "bms1_rbmshealth": {
+        "name": "Battery health"
+      },
+      "bms2_rbmshealth": {
+        "name": "Secondary battery · Battery health"
+      },
+      "bms1_rbmsnominalvoltage": {
+        "name": "Nominal voltage"
+      },
+      "bms2_rbmsnominalvoltage": {
+        "name": "Secondary battery · Nominal voltage"
+      },
+      "vcu_raveragespeed": {
+        "name": "Trip average speed"
+      },
+      "time_to_charge_limit": {
+        "name": "Time to charge limit"
       }
     },
     "binary_sensor": {
@@ -638,6 +659,39 @@
       },
       "charging": {
         "name": "Estimated charging"
+      },
+      "battery_charging": {
+        "name": "Charging"
+      },
+      "discharging": {
+        "name": "Discharging"
+      },
+      "battery_protection": {
+        "name": "Battery protection"
+      },
+      "overvoltage": {
+        "name": "Battery overvoltage"
+      },
+      "undervoltage": {
+        "name": "Battery undervoltage"
+      },
+      "overcurrent_charging": {
+        "name": "Overcurrent while charging"
+      },
+      "overcurrent_discharging": {
+        "name": "Overcurrent while discharging"
+      },
+      "too_hot_charging": {
+        "name": "Too hot to charge"
+      },
+      "too_cold_charging": {
+        "name": "Too cold to charge"
+      },
+      "too_hot_discharging": {
+        "name": "Too hot to discharge"
+      },
+      "too_cold_discharging": {
+        "name": "Too cold to discharge"
       }
     },
     "button": {

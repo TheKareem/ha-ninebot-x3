@@ -12,6 +12,9 @@ BASIC = (
     ("VCU", "rMileage", 0x62, 4),
     ("VCU", "rRuntime", 0x64, 4),
     ("VCU", "rRideTime", 0x66, 4),
+    ("VCU", "rSingleMileage", 0x68, 2),
+    ("VCU", "rSingleRideTime", 0x6A, 2),
+    ("VCU", "rAverageSpeed", 0x6D, 2),
     ("VCU", "rBodyTemp", 0x6B, 2),
     ("VCU", "rMaintainCode", 0x78, 2),
     ("BMS1", "rBMSVolt", 0x8C, 2),
@@ -51,9 +54,7 @@ EXTRA = (
     ("VCU", "rProjectionLightMode", 0x5C, 2),
     ("VCU", "rTailLightMode", 0x5D, 2),
     ("VCU", "rPreciseMileage", 0x5E, 2),
-    ("VCU", "rSingleMileage", 0x68, 2),
     ("VCU", "rRunningTime", 0x69, 2),
-    ("VCU", "rSingleRideTime", 0x6A, 2),
     ("VCU", "readDecMode", 0x70, 2),
     ("VCU", "rChargeStartTime", 0x4B, 2),
     ("VCU", "rChargeEndTime", 0x4C, 2),
@@ -73,7 +74,9 @@ EXTRA = (
     ("VCU", "rDGear", 0x7A, 2),
     ("VCU", "rEGear", 0x79, 2),
     ("BMS1", "rBmsVer", 0x0E, 2),
+    ("BMS1", "rBmsNominalVoltage", 0x11, 2),
     ("BMS1", "rMaxPower", 0x82, 2),
+    ("BMS1", "rBmsHealth", 0x8E, 2),
     ("BMS1", "rBmsMoreInfoLT", 0xEA, 2),
     ("BMS1", "rBmsRemainCapacityLT", 0x8A, 2),
     ("BMS1", "rBmsManufactureDateLT", 0x0A, 2),
@@ -116,6 +119,30 @@ FIELDS = {
     "rRuntime": ("Betriebszeit", "s", 1, 0, 0xFFFFFFFE),
     "rRideTime": ("Fahrzeit", "s", 1, 0, 0xFFFFFFFE),
     "rBodyTemp": ("Steuergerät", "°C", 10, 0, 150),
+    # Meanings and scales from the GT3 D firmware. Only that model reads these.
+    "rSingleMileage": ("Strecke der Fahrt", "km", 10, 0, 6553.5),
+    "rSingleRideTime": ("Fahrzeit der Fahrt", "s", 1, 0, 65535),
+    "rAverageSpeed": ("Durchschnitt der Fahrt", "km/h", 1, 0, 120),
+    "rPreciseMileage": ("Vorsichtige Restreichweite", "km", 100, 0, 500),
+    "rMaxPower": ("Ladegrenze", "%", 1, 1, 100),
+    "rBmsRemainCapacityLT": ("Vollkapazität gealtert", "Ah", 100, 0.1, 50),
+    "rBmsHealth": ("Akkugesundheit", "%", 1, 1, 100),
+    "rBmsNominalVoltage": ("Nennspannung", "V", 10, 40, 60),
+    "rBmsCapacityThroughputLT": ("Entladene Kapazität", "Ah", 1000, 0, 4294967),
+    "rBmsEnergyThroughputLT": ("Entladene Energie", "Wh", 1, 0, 0xFFFFFFFE),
+}
+COLDEST = -40  # °C, lower readings are implausible.
+# Bits of BMS 0x92 in the GT3 D firmware. Bits 11 to 15 are unknown or unconfirmed.
+DISCHARGING, CHARGING = 1 << 1, 1 << 2
+PROTECTION = {
+    "overvoltage": 1 << 3,
+    "undervoltage": 1 << 4,
+    "overcurrent_charging": 1 << 5,
+    "overcurrent_discharging": 1 << 6,
+    "too_hot_charging": 1 << 7,
+    "too_cold_charging": 1 << 8,
+    "too_hot_discharging": 1 << 9,
+    "too_cold_discharging": 1 << 10,
 }
 # Only true at the moment of reading, so never shown without a current measurement.
 LIVE = {
@@ -128,20 +155,25 @@ LIVE = {
     "bms2_power",
     "charging",
     "charge_power",
+    "discharging",
+    "battery_protection",
+    *PROTECTION,
 }
 VERSIONS = {"rCtrlV", "rMCUV", "rBmsV", "rBms2V", "rBleV", "rBmsVer", "rTftV"}
 
 
-def decode(key, data, *, cell_count=13):
+def decode(key, data, *, cell_count=13, signed_temperatures=False):
     if key in {"rBmsCellVolFrequence", "rBmsTempFrequence"}:
         cells = key == "rBmsCellVolFrequence"
         if cells and (cell_count not in (13, 20) or len(data) != cell_count * 2):
             return None, "V", "unplausibel"
-        values = struct.unpack(f"<{cell_count}H" if cells else "<8H", data)
+        signed = signed_temperatures and not cells
+        values = struct.unpack(f"<{cell_count}H" if cells else "<8h" if signed else "<8H", data)
         if cells:
             vals = [n / 1000 if 1500 <= n <= 4500 else None for n in values]
         else:
-            vals = [n if n <= 150 else None for n in values]
+            # An empty slot reports 255.
+            vals = [n if COLDEST <= n <= 150 else None for n in values]
         status = (
             "profil"
             if None not in vals
@@ -150,9 +182,12 @@ def decode(key, data, *, cell_count=13):
             else "unplausibel"
         )
         return vals, "V" if cells else "°C", status
-    value = int.from_bytes(data, "little", signed=key == "rBMSCur")
+    below_zero = signed_temperatures and key == "rBodyTemp"
+    value = int.from_bytes(data, "little", signed=key == "rBMSCur" or below_zero)
     if key in FIELDS:
         _, unit, divisor, low, high = FIELDS[key]
+        if below_zero:
+            low = COLDEST
         if divisor != 1:
             value /= divisor
         if key == "rBMSVolt" and cell_count == 20:
@@ -173,12 +208,12 @@ def metric_id(board: str, field: str) -> str:
     return f"{board.lower()}_{field.lower()}"
 
 
-def unpack(board, field, raw, *, cells=13):
+def unpack(board, field, raw, *, cells=13, signed_temperatures=False):
     """Expand arrays in place, keeping positions for absent thermistors."""
     key = metric_id(board, field)
     if raw is None:
         return {}
-    val, _, status = decode(field, raw, cell_count=cells)
+    val, _, status = decode(field, raw, cell_count=cells, signed_temperatures=signed_temperatures)
     if status == "unplausibel":
         return {}
     if field in VERSIONS and status != "profil":
@@ -201,8 +236,42 @@ def unpack(board, field, raw, *, cells=13):
     return {key: val} if val is not None else {}
 
 
-def derived(values, charge_sign):
-    """Only combine values from the same poll. Avoid inferring SOH or charge direction."""
+# Earlier versions stored some of these as raw text.
+NUMERIC = {
+    metric_id(board, field) for board, field, _, _ in BASIC + EXTRA + SECOND if field in FIELDS
+}
+
+
+def without_unscaled_energy(values):
+    """The energy is only in Wh if the nominal voltage has steps of 0.1 V."""
+    for board in ("bms1", "bms2"):
+        if f"{board}_rbmsnominalvoltage" not in values:
+            values.pop(f"{board}_rbmsenergythroughputlt", None)
+    return values
+
+
+def battery_status(values):
+    """Charging, discharging and protection as the battery itself reports them."""
+    raw = values.get("bms1_rchargestatus")
+    if raw is None:
+        return {}
+    status = int.from_bytes(bytes.fromhex(raw)[:2], "little")
+    result = {key: bool(status & bit) for key, bit in PROTECTION.items()}
+    result["battery_protection"] = any(result.values())
+    result["discharging"] = bool(status & DISCHARGING)
+    # Regenerative braking also sets the charging bit.
+    if values.get("vcu_rspeed") == 0:
+        result["charging"] = bool(status & CHARGING)
+        power = values.get("bms1_rbmsvolt", 0) * values.get("bms1_rbmscur", 0)
+        if not result["charging"]:
+            result["charge_power"] = 0
+        elif power > 0:
+            result["charge_power"] = round(power, 2)
+    return result
+
+
+def derived(values, charge_sign, *, reports_status=False):
+    """Only combine values from the same poll. Without a status, never guess the direction."""
     result = {}
     for board in ("bms1", "bms2"):
         voltage = values.get(f"{board}_rbmsvolt")
@@ -212,12 +281,17 @@ def derived(values, charge_sign):
         result[f"{board}_power"] = round(voltage * current, 2)
         if (
             board == "bms1"
+            and not reports_status
             and charge_sign in ("negative", "positive")
             and values.get("vcu_rspeed") == 0
         ):
             into_pack = current * (-1 if charge_sign == "negative" else 1)
             result["charging"] = into_pack > 0.15
             result["charge_power"] = round(voltage * into_pack, 2) if result["charging"] else 0
+    if reports_status:
+        result.update(battery_status(values))
+        if not result.get("charging"):
+            result["bms1_rtimefull"] = None  # Only an estimate from the last charge.
     if "cell_sum" in values and "bms1_rbmsvolt" in values:
         result["cell_difference"] = round(1000 * (values["cell_sum"] - values["bms1_rbmsvolt"]))
     for flag, field in (

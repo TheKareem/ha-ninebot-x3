@@ -388,7 +388,7 @@ class NinebotX3Card extends HTMLElement {
     const temperature = measure("temp_max");
     find(".soc").hidden = !level;
     find(".level span").textContent = level;
-    find(".level ha-icon").hidden = state("charging")?.state !== "on";
+    find(".level ha-icon").hidden = (state("battery_charging") ?? state("charging"))?.state !== "on";
     find(".temperature").hidden = !temperature;
     find(".temperature b").textContent = temperature;
     label("battery", level || temperature);

@@ -9,9 +9,15 @@ import pytest
 from test_integration import SERIAL, Session
 
 from custom_components.ha_ninebot_x3 import protocol
-from custom_components.ha_ninebot_x3.binary_sensor import FLAGS
+from custom_components.ha_ninebot_x3.binary_sensor import FLAGS, REPORTED, flags_for
 from custom_components.ha_ninebot_x3.profiles import MODELS, NAME, PREFIXES, entry_model, identify
-from custom_components.ha_ninebot_x3.registers import derived, unpack
+from custom_components.ha_ninebot_x3.registers import (
+    PROTECTION,
+    battery_status,
+    derived,
+    unpack,
+    without_unscaled_energy,
+)
 from custom_components.ha_ninebot_x3.sensor import (
     MAIN,
     OPTIONAL_PROBES,
@@ -43,6 +49,91 @@ def test_partial_arrays():
     assert unpack("BMS1", "rBmsSOC", bytes([101, 0])) == {}
     assert unpack("BMS1", "rBMSVolt", bytes([0, 0])) == {}
     assert unpack("BMS1", "rBMSCur", struct.pack("<h", -350)) == {"bms1_rbmscur": -3.5}
+
+
+def test_temperatures_below_zero():
+    frost = struct.pack("<8h", -3, 0, -1, 255, 2, 1, -2, 255)
+    probes = unpack("BMS1", "rBmsTempFrequence", frost, signed_temperatures=True)
+    assert probes["temp_min"] == probes["probe_1"] == -3 and probes["temp_max"] == 2
+    assert "probe_4" not in probes and "probe_8" not in probes
+    minus_one = struct.pack("<h", -10)
+    assert unpack("VCU", "rBodyTemp", minus_one, signed_temperatures=True) == {"vcu_rbodytemp": -1}
+    # The other models keep the reading that their testers confirmed.
+    assert unpack("VCU", "rBodyTemp", minus_one) == {}
+    assert [key for key, m in MODELS.items() if m.signed_temperatures] == ["gt3_d"]
+
+
+def test_battery_temperature_name():
+    def name(model):
+        return next(
+            d.translation_key for d in descriptions_for(MODELS[model]) if d.key == "vcu_rbodytemp"
+        )
+
+    assert name("gt3_d") == "vcu_battery_temperature"
+    assert name("zt3_pro") == name("f3") == name("max_g3") == "vcu_rbodytemp"
+
+
+def test_status_reported_by_the_battery():
+    def read(status, speed=0, current=2.0):
+        raw = unpack("BMS1", "rChargeStatus", struct.pack("<HH", status, 0xFFFF))
+        values = raw | {"vcu_rspeed": speed, "bms1_rbmsvolt": 50, "bms1_rbmscur": current}
+        # The option for the direction has no effect on this model.
+        return derived(values | {"bms1_rtimefull": 90}, "negative", reports_status=True)
+
+    charging = read(1 << 2)
+    assert charging["charging"] is True and charging["charge_power"] == 100
+    assert charging["discharging"] is False and charging["battery_protection"] is False
+    assert "bms1_rtimefull" not in charging  # The reading stays as it is.
+    parked = read(1 << 0, current=0)
+    assert parked["charging"] is False and parked["charge_power"] == 0
+    assert parked["bms1_rtimefull"] is None
+    # Regenerative braking sets the charging bit as well.
+    braking = read(1 << 2, speed=20)
+    assert "charging" not in braking and "charge_power" not in braking
+    assert braking["bms1_rtimefull"] is None
+    assert read(1 << 1, speed=20, current=-9)["discharging"] is True
+    for bit, key in enumerate(PROTECTION, 3):
+        flags = read(1 << bit)
+        assert flags["battery_protection"] is True
+        assert [k for k in PROTECTION if flags[k]] == [key]
+    # The meaning of the higher bits is not confirmed.
+    assert read(0b11111 << 11)["battery_protection"] is False
+    assert battery_status({"vcu_rspeed": 0}) == {}
+
+
+def test_trip_and_battery_health_values():
+    def value(board, field, number, size=2):
+        return next(iter(unpack(board, field, number.to_bytes(size, "little")).values()), None)
+
+    assert value("VCU", "rSingleMileage", 123) == 12.3
+    assert value("VCU", "rSingleRideTime", 1800) == 1800
+    assert value("VCU", "rAverageSpeed", 25) == 25
+    assert value("VCU", "rPreciseMileage", 2000) == 20
+    assert value("BMS1", "rMaxPower", 80) == 80
+    assert value("BMS1", "rBmsRemainCapacityLT", 1960) == 19.6
+    assert value("BMS1", "rBmsHealth", 98) == 98
+    assert value("BMS1", "rBmsCapacityThroughputLT", 61500, 4) == 61.5
+    assert value("BMS1", "rBmsEnergyThroughputLT", 2878, 4) == 2878
+
+
+def test_energy_needs_the_expected_voltage_scale():
+    energy = {"bms1_rbmsenergythroughputlt": 2878}
+    for raw, shown in ((468, True), (4680, False), (47, False)):
+        voltage = unpack("BMS1", "rBmsNominalVoltage", raw.to_bytes(2, "little"))
+        values = without_unscaled_energy(energy | voltage)
+        assert ("bms1_rbmsenergythroughputlt" in values) is shown
+
+
+def test_reported_flags_only_on_the_gt3_d():
+    for key, model in MODELS.items():
+        flags = set(flags_for(model, "unknown"))
+        assert (set(REPORTED) <= flags) is (key == "gt3_d")
+        assert ("charging" in flags) is (key == "gt3_d")
+        assert not {r[1] for r in model.basic + model.extra} & {"rAverageSpeed", "rBmsHealth"} or (
+            key == "gt3_d"
+        )
+    assert set(flags_for(MODELS["zt3_pro"], "positive")) == set(FLAGS) - {"maintenance"}
+    assert set(flags_for(MODELS["e3"], "positive")) == {"in_range", "last_poll_ok"}
 
 
 def test_charge_direction():
@@ -116,8 +207,10 @@ def test_translations_and_metadata():
         translation = json.loads((ROOT / name).read_text())
         assert translation["title"] == "ha-ninebot-x3"
         content = translation["entity"]
-        assert set(content["sensor"]) == set(keys)
-        assert set(content["binary_sensor"]) == set(FLAGS)
+        # Two readings and the charging flag have a proven meaning on the GT3 D only.
+        proven = {"vcu_battery_temperature", "time_to_charge_limit"}
+        assert set(content["sensor"]) == {*keys, *proven}
+        assert set(content["binary_sensor"]) == {*FLAGS, *REPORTED, "battery_charging"}
         assert set(content["button"]) == {"refresh"}
         # Home Assistant looks up the shared pairing texts separately for the options dialog.
         config, options = translation["config"], translation["options"]
@@ -141,7 +234,7 @@ def test_translations_and_metadata():
     hacs = json.loads((ROOT.parents[1] / "hacs.json").read_text())
     assert manifest["name"] == hacs["name"] == "ha-ninebot-x3"
     # Keep this version until the maintainer requests a version change.
-    assert manifest["version"] == "1.0.5"
+    assert manifest["version"] == "1.0.6"
     assert {item["local_name"] for item in manifest["bluetooth"] if "local_name" in item} == {
         p + "*" for p in PREFIXES
     }

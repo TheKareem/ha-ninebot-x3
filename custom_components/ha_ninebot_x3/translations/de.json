@@ -214,6 +214,9 @@
       "vcu_rbodytemp": {
         "name": "Temperatur Steuergerät"
       },
+      "vcu_battery_temperature": {
+        "name": "Akkutemperatur laut Fahrzeugsteuerung"
+      },
       "vcu_rmaintaincode": {
         "name": "Wartungscode"
       },
@@ -335,16 +338,16 @@
         "name": "Rücklicht (Rohwert)"
       },
       "vcu_rprecisemileage": {
-        "name": "Präzise Strecke (Rohwert)"
+        "name": "Vorsichtige Restreichweite (80 %)"
       },
       "vcu_rsinglemileage": {
-        "name": "Einzelfahrt Strecke (Rohwert)"
+        "name": "Strecke der Fahrt"
       },
       "vcu_rrunningtime": {
         "name": "Laufzeit aktuell (Rohwert)"
       },
       "vcu_rsingleridetime": {
-        "name": "Einzelfahrt Dauer (Rohwert)"
+        "name": "Fahrzeit der Fahrt"
       },
       "vcu_readdecmode": {
         "name": "Rekuperationsmodus (Rohwert)"
@@ -407,10 +410,10 @@
         "name": "Zusatzakku · BMS-Firmware"
       },
       "bms1_rmaxpower": {
-        "name": "Leistungsgrenze (Rohwert)"
+        "name": "Ladegrenze"
       },
       "bms2_rmaxpower": {
-        "name": "Zusatzakku · Leistungsgrenze (Rohwert)"
+        "name": "Zusatzakku · Ladegrenze"
       },
       "bms1_rbmsmoreinfolt": {
         "name": "BMS-Informationen (Rohwert)"
@@ -419,10 +422,10 @@
         "name": "Zusatzakku · BMS-Informationen (Rohwert)"
       },
       "bms1_rbmsremaincapacitylt": {
-        "name": "Verbleibende Kapazität 8A (Rohwert)"
+        "name": "Vollkapazität nach Alterung"
       },
       "bms2_rbmsremaincapacitylt": {
-        "name": "Zusatzakku · Verbleibende Kapazität 8A (Rohwert)"
+        "name": "Zusatzakku · Vollkapazität nach Alterung"
       },
       "bms1_rbmsmanufacturedatelt": {
         "name": "Fertigungsdatum (Rohwert)"
@@ -431,16 +434,16 @@
         "name": "Zusatzakku · Fertigungsdatum (Rohwert)"
       },
       "bms1_rbmsenergythroughputlt": {
-        "name": "Energiedurchsatz (Rohwert)"
+        "name": "Entladene Energie gesamt (unbestätigt)"
       },
       "bms2_rbmsenergythroughputlt": {
-        "name": "Zusatzakku · Energiedurchsatz (Rohwert)"
+        "name": "Zusatzakku · Entladene Energie gesamt (unbestätigt)"
       },
       "bms1_rbmscapacitythroughputlt": {
-        "name": "Kapazitätsdurchsatz (Rohwert)"
+        "name": "Entladene Kapazität gesamt (unbestätigt)"
       },
       "bms2_rbmscapacitythroughputlt": {
-        "name": "Zusatzakku · Kapazitätsdurchsatz (Rohwert)"
+        "name": "Zusatzakku · Entladene Kapazität gesamt (unbestätigt)"
       },
       "bms1_rbmsdeepdischargecountlt": {
         "name": "Tiefentladungen"
@@ -618,6 +621,24 @@
       },
       "cell_20": {
         "name": "Zellgruppe 20"
+      },
+      "bms1_rbmshealth": {
+        "name": "Akkugesundheit"
+      },
+      "bms2_rbmshealth": {
+        "name": "Zusatzakku · Akkugesundheit"
+      },
+      "bms1_rbmsnominalvoltage": {
+        "name": "Nennspannung"
+      },
+      "bms2_rbmsnominalvoltage": {
+        "name": "Zusatzakku · Nennspannung"
+      },
+      "vcu_raveragespeed": {
+        "name": "Durchschnitt der Fahrt"
+      },
+      "time_to_charge_limit": {
+        "name": "Zeit bis zur Ladegrenze"
       }
     },
     "binary_sensor": {
@@ -638,6 +659,39 @@
       },
       "charging": {
         "name": "Ladevorgang (geschätzt)"
+      },
+      "battery_charging": {
+        "name": "Lädt"
+      },
+      "discharging": {
+        "name": "Entlädt"
+      },
+      "battery_protection": {
+        "name": "Akkuschutz"
+      },
+      "overvoltage": {
+        "name": "Akku-Überspannung"
+      },
+      "undervoltage": {
+        "name": "Akku-Unterspannung"
+      },
+      "overcurrent_charging": {
+        "name": "Überstrom beim Laden"
+      },
+      "overcurrent_discharging": {
+        "name": "Überstrom beim Entladen"
+      },
+      "too_hot_charging": {
+        "name": "Zu heiß zum Laden"
+      },
+      "too_cold_charging": {
+        "name": "Zu kalt zum Laden"
+      },
+      "too_hot_discharging": {
+        "name": "Zu heiß zum Entladen"
+      },
+      "too_cold_discharging": {
+        "name": "Zu kalt zum Entladen"
       }
     },
     "button": {
