@@ -27,8 +27,9 @@ class ScooterModel:
     cells: int
     generation: str = "gen2"
     ble: int = 0x04
-    # Temperatures below zero are only proven for the GT3 D, from its firmware.
+    # Both are only proven for the GT3 D, from its firmware.
     signed_temperatures: bool = False
+    reports_status: bool = False
 
     def transport(self, generation):
         gen3 = generation == "gen3"
@@ -53,7 +54,13 @@ class ScooterModel:
         for board, field, index, size in BASIC:
             if self.key == "e3" and board != "BMS1":
                 continue
-            if field in {"rMaintainCode", "rBmsTmp3"}:
+            if field in {
+                "rMaintainCode",
+                "rBmsTmp3",
+                "rSingleMileage",
+                "rSingleRideTime",
+                "rAverageSpeed",
+            }:
                 continue
             if (
                 field in {"rTimeFull", "rChargeStatus", "rBmsCycleCountLT"}
@@ -78,7 +85,9 @@ class ScooterModel:
         return tuple(r for r in EXTRA if r[1] in {"rCtrlV", "rMCUV", "rBmsV", "rBmsVer", "rBleV"})
 
 
-GT3_D = ScooterModel("gt3_d", "Segway GT3 D", ("03SD",), 257, 13, signed_temperatures=True)
+GT3_D = ScooterModel(
+    "gt3_d", "Segway GT3 D", ("03SD",), 257, 13, signed_temperatures=True, reports_status=True
+)
 MODELS = {
     m.key: m
     for m in (

@@ -232,8 +232,8 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         entities = er.async_entries_for_config_entry(registry, entry.entry_id)
         print("registry", len(entities), "active", sum(e.disabled_by is None for e in entities))
         lookup = {e.unique_id.removeprefix(SERIAL + "_"): e.entity_id for e in entities}
-        assert len(lookup) == 121
-        assert sum(e.disabled_by is None for e in entities) == 60
+        assert len(lookup) == 136
+        assert sum(e.disabled_by is None for e in entities) == 70
         assert hass.states.get(lookup["bms1_rbmssoc"]).state == "95"
         assert hass.states.get(lookup["vcu_rbattery"]).state == "72"
         assert hass.states.get(lookup["cell_delta"]).state == "2"
@@ -310,12 +310,14 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         )
         assert options["step_id"] == "settings"
         assert options["data_schema"]({})["active_seconds"] == 15
+        assert "charge_sign" not in options["data_schema"]({})
         invalid = await cfg.options.async_configure(options["flow_id"], {"active_seconds": 15.5})
         assert invalid["errors"] == {"active_seconds": "whole_seconds"}
         session.data.update(
             {
                 "VCU:0x55": "5f00",
-                "BMS1:0x8D": "38ff",
+                "BMS1:0x8D": "c800",
+                "BMS1:0x92": "04000000",
                 "BMS1:0x02": b"BATTERY0000001".hex(),
                 "BMS2:0x02": b"BATTERY0000002".hex(),
                 "BMS2:0x8C": "d914",
@@ -324,7 +326,6 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         updated = await cfg.options.async_configure(
             options["flow_id"],
             {
-                "charge_sign": "negative",
                 "second_battery": True,
                 "active_seconds": 90,
                 "detail_seconds": 7200,
@@ -340,7 +341,7 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         assert entry.runtime_data.options["detail_seconds"] == 7200
         entities = er.async_entries_for_config_entry(registry, entry.entry_id)
         extended = {e.unique_id.removeprefix(SERIAL + "_"): e.entity_id for e in entities}
-        assert len(extended) == 142
+        assert len(extended) == 157
         assert hass.states.get(extended["charging"]).state == "on"
         assert float(hass.states.get(extended["charge_power"]).state) == 106.74
         assert float(hass.states.get(extended["bms2_rbmsvolt"]).state) == 53.37
@@ -529,12 +530,17 @@ async def test_last_values_survive_a_restart_out_of_range(tmp_path, monkeypatch,
 
         monkeypatch.setattr(bluetooth, "async_last_service_info", Mock(return_value=None))
         assert await hass.config_entries.async_unload(entry.entry_id)
+        # Up to 1.0.5, the trip distance was stored as raw text.
+        saved = json.loads(text)
+        assert saved["data"]["values"]["vcu_rsinglemileage"] == 12.3
+        saved["data"]["values"]["vcu_rsinglemileage"] = "7b 00"
+        files[0].write_text(json.dumps(saved))
         refresh = coordinator.X3Coordinator.async_request_refresh
         monkeypatch.setattr(coordinator.X3Coordinator, "async_request_refresh", AsyncMock())
         assert await hass.config_entries.async_setup(entry.entry_id)
         # Before the first refresh, reachability is not known yet.
         assert {key: state(key) for key in kept} == before
-        assert state("in_range") == "unavailable"
+        assert state("in_range") == state("vcu_rsinglemileage") == "unavailable"
         monkeypatch.setattr(coordinator.X3Coordinator, "async_request_refresh", refresh)
         await entry.runtime_data.async_refresh()
         assert {key: state(key) for key in kept} == before

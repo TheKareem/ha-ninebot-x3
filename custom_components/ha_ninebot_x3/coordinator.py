@@ -22,7 +22,7 @@ from . import protocol
 from .const import DOMAIN
 from .polling import polling_options
 from .profiles import entry_model
-from .registers import LIVE
+from .registers import LIVE, NUMERIC
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,7 +72,11 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
         saved = await self._store.async_load()
         if saved is None:
             return
-        self._held = saved["values"]
+        self._held = {
+            key: value
+            for key, value in saved["values"].items()
+            if not (key in NUMERIC and isinstance(value, str))
+        }
         self._last_success = dt_util.parse_datetime(saved["last_success"])
         self._last_seen = dt_util.parse_datetime(saved["last_seen"])
         self.has_second = any(key.startswith("bms2_") for key in self._held)

@@ -19,6 +19,9 @@ VCU steht für Fahrzeugsteuerung, BMS für Batteriemanagement. Basiswerte werden
 | Kilometerstand | km | VCU 0x62 | Ja | `vcu_rmileage` |
 | Betriebszeit | s | VCU 0x64 | Ja | `vcu_rruntime` |
 | Fahrzeit | s | VCU 0x66 | Ja | `vcu_rridetime` |
+| Strecke der Fahrt | km | VCU 0x68 | Ja | `vcu_rsinglemileage` |
+| Fahrzeit der Fahrt | s | VCU 0x6A | Ja | `vcu_rsingleridetime` |
+| Durchschnitt der Fahrt | km/h | VCU 0x6D | Ja | `vcu_raveragespeed` |
 | Akkutemperatur laut Fahrzeugsteuerung | °C | VCU 0x6B | Ja | `vcu_rbodytemp` |
 | Wartungscode | – | VCU 0x78 | Ja | `vcu_rmaintaincode` |
 | Akkuspannung | V | BMS1 0x8C | Ja | `bms1_rbmsvolt` |
@@ -28,7 +31,7 @@ VCU steht für Fahrzeugsteuerung, BMS für Batteriemanagement. Basiswerte werden
 | Ladezyklen | – | BMS1 0x59 | Ja | `bms1_rbmscyclecountlt` |
 | BMS-Zusatzdaten F9 (Rohwert) | – | BMS1 0xF9 | Nein | `bms1_rbmstmp3` |
 | Akkukapazität | Ah | BMS1 0x13 | Ja | `bms1_rbmscapacity` |
-| Restladezeit (ungeprüft) | min | BMS1 0x94 | Nein | `bms1_rtimefull` |
+| Zeit bis zur Ladegrenze | min | BMS1 0x94 | Nein | `bms1_rtimefull` |
 | Ladestatus (Rohwert) | – | BMS1 0x92 | Nein | `bms1_rchargestatus` |
 | VCU-Firmware | – | VCU 0x17 · Detail | Ja | `vcu_rctrlv` |
 | MCU-Firmware | – | VCU 0x18 · Detail | Ja | `vcu_rmcuv` |
@@ -53,10 +56,8 @@ VCU steht für Fahrzeugsteuerung, BMS für Batteriemanagement. Basiswerte werden
 | Lichtmodus (Rohwert) | – | VCU 0x5B · Detail | Nein | `vcu_rledmode` |
 | Projektionslicht (Rohwert) | – | VCU 0x5C · Detail | Nein | `vcu_rprojectionlightmode` |
 | Rücklicht (Rohwert) | – | VCU 0x5D · Detail | Nein | `vcu_rtaillightmode` |
-| Präzise Strecke (Rohwert) | – | VCU 0x5E · Detail | Nein | `vcu_rprecisemileage` |
-| Einzelfahrt Strecke (Rohwert) | – | VCU 0x68 · Detail | Nein | `vcu_rsinglemileage` |
+| Vorsichtige Restreichweite (80 %) | km | VCU 0x5E · Detail | Nein | `vcu_rprecisemileage` |
 | Laufzeit aktuell (Rohwert) | – | VCU 0x69 · Detail | Nein | `vcu_rrunningtime` |
-| Einzelfahrt Dauer (Rohwert) | – | VCU 0x6A · Detail | Nein | `vcu_rsingleridetime` |
 | Rekuperationsmodus (Rohwert) | – | VCU 0x70 · Detail | Nein | `vcu_readdecmode` |
 | Ladebeginn (Rohwert) | – | VCU 0x4B · Detail | Nein | `vcu_rchargestarttime` |
 | Ladeende (Rohwert) | – | VCU 0x4C · Detail | Nein | `vcu_rchargeendtime` |
@@ -76,12 +77,14 @@ VCU steht für Fahrzeugsteuerung, BMS für Batteriemanagement. Basiswerte werden
 | Drive-Konfiguration (Rohwert) | – | VCU 0x7A · Detail | Nein | `vcu_rdgear` |
 | Eco-Konfiguration (Rohwert) | – | VCU 0x79 · Detail | Nein | `vcu_regear` |
 | BMS-Firmware | – | BMS1 0x0E · Detail | Ja | `bms1_rbmsver` |
-| Leistungsgrenze (Rohwert) | – | BMS1 0x82 · Detail | Nein | `bms1_rmaxpower` |
+| Nennspannung | V | BMS1 0x11 · Detail | Nein | `bms1_rbmsnominalvoltage` |
+| Ladegrenze | % | BMS1 0x82 · Detail | Ja | `bms1_rmaxpower` |
+| Akkugesundheit | % | BMS1 0x8E · Detail | Ja | `bms1_rbmshealth` |
 | BMS-Informationen (Rohwert) | – | BMS1 0xEA · Detail | Nein | `bms1_rbmsmoreinfolt` |
-| Verbleibende Kapazität 8A (Rohwert) | – | BMS1 0x8A · Detail | Nein | `bms1_rbmsremaincapacitylt` |
+| Vollkapazität nach Alterung | Ah | BMS1 0x8A · Detail | Ja | `bms1_rbmsremaincapacitylt` |
 | Fertigungsdatum (Rohwert) | – | BMS1 0x0A · Detail | Nein | `bms1_rbmsmanufacturedatelt` |
-| Energiedurchsatz (Rohwert) | – | BMS1 0xE3 · Detail | Nein | `bms1_rbmsenergythroughputlt` |
-| Kapazitätsdurchsatz (Rohwert) | – | BMS1 0xE1 · Detail | Nein | `bms1_rbmscapacitythroughputlt` |
+| Entladene Energie gesamt (unbestätigt) | Wh | BMS1 0xE3 · Detail | Nein | `bms1_rbmsenergythroughputlt` |
+| Entladene Kapazität gesamt (unbestätigt) | Ah | BMS1 0xE1 · Detail | Nein | `bms1_rbmscapacitythroughputlt` |
 | Tiefentladungen | – | BMS1 0x89 · Detail | Ja | `bms1_rbmsdeepdischargecountlt` |
 | Extremnutzung (Rohwert) | – | BMS1 0xF5 · Detail | Nein | `bms1_rbmsextremeusetimelt` |
 | Extremladung (Rohwert) | – | BMS1 0xF7 · Detail | Nein | `bms1_rbmsextremechargetimelt` |
@@ -135,9 +138,22 @@ VCU steht für Fahrzeugsteuerung, BMS für Batteriemanagement. Basiswerte werden
 | Fehlercode ungleich null | – | VCU 0x58 ≠ 0 | Ja | `fault` |
 | Warnung | – | VCU 0x59 ≠ 0 | Ja | `warning` |
 | Wartung erforderlich | – | VCU 0x78 ≠ 0 | Ja | `maintenance` |
+| Lädt | – | BMS1 0x92 Bit 2, nur im Stand | Ja | `charging` |
+| Entlädt | – | BMS1 0x92 Bit 1 | Ja | `discharging` |
+| Akkuschutz | – | BMS1 0x92, eines der Bits 3–10 | Ja | `battery_protection` |
+| Akku-Überspannung | – | BMS1 0x92 Bit 3 | Nein | `overvoltage` |
+| Akku-Unterspannung | – | BMS1 0x92 Bit 4 | Nein | `undervoltage` |
+| Überstrom beim Laden | – | BMS1 0x92 Bit 5 | Nein | `overcurrent_charging` |
+| Überstrom beim Entladen | – | BMS1 0x92 Bit 6 | Nein | `overcurrent_discharging` |
+| Zu heiß zum Laden | – | BMS1 0x92 Bit 7 | Nein | `too_hot_charging` |
+| Zu kalt zum Laden | – | BMS1 0x92 Bit 8 | Nein | `too_cold_charging` |
+| Zu heiß zum Entladen | – | BMS1 0x92 Bit 9 | Nein | `too_hot_discharging` |
+| Zu kalt zum Entladen | – | BMS1 0x92 Bit 10 | Nein | `too_cold_discharging` |
 | Alle Messwerte aktualisieren | – | Vollständige Abfrage | Ja | `refresh` |
 
-## Nach Auswahl der Ladestromrichtung
+## Ladeleistung und geschätztes Laden
+
+Der GT3 D meldet das Laden selbst. Dort ist die Ladeleistung immer vorhanden und „Lädt“ ersetzt die Schätzung. Bei den anderen Modellen erscheinen beide Entitäten erst nach Auswahl der Ladestromrichtung in den Optionen.
 
 | Name | Einheit | Quelle | Aktiv | Schlüssel |
 |---|---|---|---|---|
@@ -156,12 +172,14 @@ VCU steht für Fahrzeugsteuerung, BMS für Batteriemanagement. Basiswerte werden
 | Zusatzakku · BMS-Zusatzdaten F9 (Rohwert) | – | BMS2 0xF9 | Nein | `bms2_rbmstmp3` |
 | Zusatzakku · Akkukapazität | Ah | BMS2 0x13 | Ja | `bms2_rbmscapacity` |
 | Zusatzakku · BMS-Firmware | – | BMS2 0x0E | Ja | `bms2_rbmsver` |
-| Zusatzakku · Leistungsgrenze (Rohwert) | – | BMS2 0x82 | Nein | `bms2_rmaxpower` |
+| Zusatzakku · Nennspannung | V | BMS2 0x11 | Nein | `bms2_rbmsnominalvoltage` |
+| Zusatzakku · Ladegrenze | % | BMS2 0x82 | Ja | `bms2_rmaxpower` |
+| Zusatzakku · Akkugesundheit | % | BMS2 0x8E | Ja | `bms2_rbmshealth` |
 | Zusatzakku · BMS-Informationen (Rohwert) | – | BMS2 0xEA | Nein | `bms2_rbmsmoreinfolt` |
-| Zusatzakku · Verbleibende Kapazität 8A (Rohwert) | – | BMS2 0x8A | Nein | `bms2_rbmsremaincapacitylt` |
+| Zusatzakku · Vollkapazität nach Alterung | Ah | BMS2 0x8A | Ja | `bms2_rbmsremaincapacitylt` |
 | Zusatzakku · Fertigungsdatum (Rohwert) | – | BMS2 0x0A | Nein | `bms2_rbmsmanufacturedatelt` |
-| Zusatzakku · Energiedurchsatz (Rohwert) | – | BMS2 0xE3 | Nein | `bms2_rbmsenergythroughputlt` |
-| Zusatzakku · Kapazitätsdurchsatz (Rohwert) | – | BMS2 0xE1 | Nein | `bms2_rbmscapacitythroughputlt` |
+| Zusatzakku · Entladene Energie gesamt (unbestätigt) | Wh | BMS2 0xE3 | Nein | `bms2_rbmsenergythroughputlt` |
+| Zusatzakku · Entladene Kapazität gesamt (unbestätigt) | Ah | BMS2 0xE1 | Nein | `bms2_rbmscapacitythroughputlt` |
 | Zusatzakku · Tiefentladungen | – | BMS2 0x89 | Ja | `bms2_rbmsdeepdischargecountlt` |
 | Zusatzakku · Extremnutzung (Rohwert) | – | BMS2 0xF5 | Nein | `bms2_rbmsextremeusetimelt` |
 | Zusatzakku · Extremladung (Rohwert) | – | BMS2 0xF7 | Nein | `bms2_rbmsextremechargetimelt` |
@@ -177,9 +195,9 @@ Diese Beobachtungen beziehen sich auf das erprobte GT3-D-Profil.
 | Hauptakku | Der Hauptsensor liest den BMS-Wert 0x8F. Der separate VCU-Wert 0x55 kann direkt nach dem Verbindungsaufbau abweichen. Die Integration liest bei mehr als fünf Prozentpunkten Abweichung oder bei einem Fehlercode nach zwei Sekunden erneut VCU-Akku, Reichweite und Fehlercode. |
 | Zellen | Die Zellspannungen stammen aus einem Block. Home Assistant zeigt sie mit drei Nachkommastellen an, also in der Auflösung des Scooters von einem Millivolt. Zusammenfassungen erscheinen nur bei vollständig plausiblen 13 bzw. 20 Zellgruppen. Die Differenz zur Packspannung ist vorzeichenbehaftet. |
 | Temperaturen | Acht BMS-Plätze, davon im Test sechs gültig. 4 und 8 lieferten 255 und sind voreingestellt deaktiviert. VCU 0x6B ist laut Firmware des GT3 D ebenfalls die Akkutemperatur. Bei den anderen Modellen ist das nicht geprüft, dort heißt der Wert weiter „Temperatur Steuergerät“. Temperaturen unter null werden beim GT3 D richtig gelesen. |
-| Fahrdaten | Kilometerstand, Geschwindigkeit, geschätzte Reichweite, Betriebs- und Fahrzeit folgen dem GT3-D-Profil. Die Reichweite schwankt auch im Stand. Rohwerte von Fahrt und Modi sind optional. |
-| Leistung | Die Akkuleistung ist Spannung mal vorzeichenbehaftetem Strom. Um die geschätzte Ladeleistung und den Binärsensor für das Laden zu erhalten, während einer echten Ladung im Stand manuell aktualisieren und das gemessene Stromvorzeichen in den Optionen wählen. Erst oberhalb von 0,15 A in Laderichtung gilt Laden als aktiv. Bei Bewegung oder unbekannter Geschwindigkeit bleibt die Schätzung unverfügbar. Die Netzleistung des Ladegeräts ist damit nicht messbar. |
-| Alterung | Zyklen, Tiefentladungen, Kapazität und Restkapazität werden nach Profil angezeigt. Restkapazität geteilt durch Bezugsgröße beschreibt den Ladestand. Für die Akkugesundheit (SOH) ist keine verifizierte Kennzahl bekannt. |
-| Fehler und Wartung | Numerische Codes und Binärsensoren für Werte ungleich null. Beim lokalen Test erschien kurzzeitig 10, danach 0. Die Bedeutung ist ungeklärt. Der optionale Sensor „Fehlercode bei Verbindungsbeginn“ bewahrt die erste Ablesung der jeweiligen Sitzung. Bei fehlender Kontrollantwort bleibt der erste gültige Wert erhalten. |
-| Diagnose | Die vollständige Abfrage umfasst 82 Feldnamen auf 81 unterschiedlichen Registerblöcken. VCU 0x31 hat zwei Namen. Im direkten Test reagierten 80 Blöcke. TFT 0x01 blieb ohne gültige Antwort. Hexwerte sind Rohdaten. Die Restladezeit ergab auch bei 0 A einen Wert und ist ungeprüft. |
-| Zusatzakku | Die optionale Prüfung verlangt eine eigene plausible Batteriekennung und Spannung. Eine Firmwareangabe allein genügt nicht. Die 19 zusätzlichen Entitäten sind experimentell und wurden mit simulierten Antworten getestet. |
+| Fahrdaten | Kilometerstand, Geschwindigkeit, geschätzte Reichweite, Betriebs- und Fahrzeit folgen dem GT3-D-Profil. Die Reichweite schwankt auch im Stand. Strecke, Fahrzeit und Durchschnitt der Fahrt zählt der Scooter selbst. Wann er sie zurücksetzt, ist nicht geklärt. Die vorsichtige Restreichweite ist laut Firmware genau 80 % der Restreichweite. Rohwerte der Modi sind optional. |
+| Leistung | Die Akkuleistung ist Spannung mal vorzeichenbehaftetem Strom. Beim GT3 D meldet der Akku Laden und Entladen selbst, eine Einstellung ist nicht nötig. Bremsen mit Rekuperation setzt dort ebenfalls das Ladebit, deshalb gilt Laden nur im Stand. Bei den anderen Modellen: Um die geschätzte Ladeleistung und den Binärsensor für das Laden zu erhalten, während einer echten Ladung im Stand manuell aktualisieren und das gemessene Stromvorzeichen in den Optionen wählen. Erst oberhalb von 0,15 A in Laderichtung gilt Laden als aktiv. Bei Bewegung oder unbekannter Geschwindigkeit bleibt die Schätzung unverfügbar. Die Netzleistung des Ladegeräts ist damit nicht messbar. |
+| Alterung | Zyklen, Tiefentladungen, Kapazität und Restkapazität werden nach Profil angezeigt. Restkapazität geteilt durch Bezugsgröße beschreibt den Ladestand. Die Akkugesundheit berechnet der GT3 D nur aus den Ladezyklen, mindestens 80 %. Sie ist keine Messung. Die Vollkapazität nach Alterung ist die Akkukapazität mal diesem Wert. Die entladene Energie und Kapazität zählen nur das Entladen. Die Energie rechnet der Scooter mit der Nennspannung. Beide sind noch nicht am Scooter geprüft. Liefert die Nennspannung keinen plausiblen Wert, bleibt die Energie leer. Ein Zähler für die geladene Energie wurde nicht gefunden. |
+| Fehler und Wartung | Numerische Codes und Binärsensoren für Werte ungleich null. Beim lokalen Test erschien kurzzeitig 10, danach 0. Laut Firmware des GT3 D heißt 10, dass die Fahrzeugsteuerung keine Nachrichten vom Motorsteuergerät erhält. Der optionale Sensor „Fehlercode bei Verbindungsbeginn“ bewahrt die erste Ablesung der jeweiligen Sitzung. Bei fehlender Kontrollantwort bleibt der erste gültige Wert erhalten. |
+| Diagnose | Die vollständige Abfrage umfasst 85 Feldnamen auf 84 unterschiedlichen Registerblöcken. VCU 0x31 hat zwei Namen. Im direkten Test reagierten 80 der damals 81 Blöcke. VCU 0x6D, BMS 0x11 und BMS 0x8E kamen danach dazu und sind am Scooter noch ungeprüft. TFT 0x01 blieb ohne gültige Antwort. Hexwerte sind Rohdaten. Die Zeit bis zur Ladegrenze zählt laut Firmware bis zur eingestellten Ladegrenze, nicht bis 100 %. Ohne Ladevorgang ist sie nur eine alte Schätzung und bleibt deshalb leer. |
+| Zusatzakku | Die optionale Prüfung verlangt eine eigene plausible Batteriekennung und Spannung. Eine Firmwareangabe allein genügt nicht. Die 21 zusätzlichen Entitäten sind experimentell und wurden mit simulierten Antworten getestet. |

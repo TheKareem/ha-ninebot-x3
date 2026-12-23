@@ -17,6 +17,7 @@ CLASSES = {
     "mV": DC.VOLTAGE,
     "A": DC.CURRENT,
     "W": DC.POWER,
+    "Wh": DC.ENERGY,
     "°C": DC.TEMPERATURE,
     "km": DC.DISTANCE,
     "km/h": DC.SPEED,
@@ -24,9 +25,33 @@ CLASSES = {
     "min": DC.DURATION,
     "dBm": DC.SIGNAL_STRENGTH,
 }
-CUMULATIVE = {"rMileage", "rRuntime", "rRideTime", "rBmsCycleCountLT", "rBmsDeepDischargeCountLT"}
-# The GT3 D fills VCU 0x6B with the battery temperature. Other models are unverified.
-GT3_D_NAMES = {"vcu_rbodytemp": "vcu_battery_temperature"}
+CUMULATIVE = {
+    "rMileage",
+    "rRuntime",
+    "rRideTime",
+    "rSingleMileage",
+    "rSingleRideTime",
+    "rBmsCycleCountLT",
+    "rBmsDeepDischargeCountLT",
+    "rBmsCapacityThroughputLT",
+    "rBmsEnergyThroughputLT",
+}
+# Percentages that are not a charge level.
+NOT_A_LEVEL = {"rMaxPower", "rBmsHealth"}
+OFF_BY_DEFAULT = {
+    "rTimeFull",
+    "rGearMode",
+    "rPreciseMileage",
+    "rBmsNominalVoltage",
+    "rBmsCapacityThroughputLT",
+    "rBmsEnergyThroughputLT",
+}
+# Proven by the GT3 D firmware: VCU 0x6B is the battery temperature and BMS 0x94 counts to
+# the charge limit. Other models are unverified and keep their names.
+GT3_D_NAMES = {
+    "vcu_rbodytemp": "vcu_battery_temperature",
+    "bms1_rtimefull": "time_to_charge_limit",
+}
 STATUS = ["waiting", "ok", "offline", "busy", "failed", "stale", "invalid_auth"]
 
 
@@ -48,7 +73,7 @@ def describe(
         key=key,
         translation_key=name or key,
         native_unit_of_measurement=unit,
-        device_class=dc or CLASSES.get(unit),
+        device_class=CLASSES.get(unit) if dc is None else dc or None,
         state_class=state_class,
         entity_category=EntityCategory.DIAGNOSTIC if diagnostic else None,
         entity_registry_enabled_default=enabled,
@@ -74,12 +99,17 @@ def registers(specs, names=None):
                 "rMaintainCode",
                 "rGearMode",
                 "rBmsCapacity2",
+                "rMaxPower",
+                "rBmsHealth",
+                "rBmsRemainCapacityLT",
+                "rBmsNominalVoltage",
             )
             yield describe(
                 key,
                 unit,
+                dc=False if field in NOT_A_LEVEL else None,
                 diagnostic=diag,
-                enabled=field not in ("rTimeFull", "rGearMode"),
+                enabled=field not in OFF_BY_DEFAULT,
                 cumulative=field in CUMULATIVE,
                 name=(names or {}).get(key),
                 icon="mdi:counter" if not unit else "mdi:battery-outline" if unit == "Ah" else None,
@@ -139,7 +169,9 @@ SECONDARY = (*registers(SECOND), describe("bms2_power", "W"))
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = entry.runtime_data
     descriptions = list(descriptions_for(coordinator.model))
-    if coordinator.model.key != "e3" and coordinator.options["charge_sign"] != "unknown":
+    if coordinator.model.reports_status or (
+        coordinator.model.key != "e3" and coordinator.options["charge_sign"] != "unknown"
+    ):
         descriptions.append(describe("charge_power", "W"))
     async_add_entities(X3Sensor(coordinator, d) for d in descriptions)
     if coordinator.model.key == "gt3_d" and coordinator.options["second_battery"]:

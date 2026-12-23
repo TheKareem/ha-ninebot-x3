@@ -9,7 +9,7 @@ import scootscoot as sc
 from .link import Scooter
 from .pairing_log import PairingTrace
 from .profiles import GT3_D, SERIAL, identify
-from .registers import SECOND, decode, derived, unpack
+from .registers import SECOND, decode, derived, unpack, without_unscaled_energy
 
 ADDRESS = {"VCU": 0x16, "BMS1": 0x07, "BMS2": 0x06, "BLE": 0x04, "TFT": 0x23}
 
@@ -170,11 +170,11 @@ async def read_session(session, *, full, secondary, charge_sign, model=GT3_D):
     detail = None
     detected = None
     if full:
-        detail = await block(model.extra)
+        detail = without_unscaled_energy(await block(model.extra))
     if secondary and model.key == "gt3_d":
         # Never publish a mirrored primary BMS as a second battery.
         detected = await second_battery(read)
         if detected:
-            fast.update(await block(SECOND))
-    fast.update(derived(fast, charge_sign))
+            fast.update(without_unscaled_energy(await block(SECOND)))
+    fast.update(derived(fast, charge_sign, reports_status=model.reports_status))
     return Snapshot(fast, detail, detected)
