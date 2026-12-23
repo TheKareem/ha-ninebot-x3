@@ -167,6 +167,7 @@ LIVE = {
     "charge_power",
     "discharging",
     "battery_protection",
+    "shfw_power_reduction",
     *PROTECTION,
 }
 VERSIONS = {"rCtrlV", "rMCUV", "rBmsV", "rBms2V", "rBleV", "rBmsVer", "rTftV"}

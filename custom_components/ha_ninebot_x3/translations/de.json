@@ -499,6 +499,18 @@
       "temp_max": {
         "name": "Höchste Akkutemperatur"
       },
+      "shfw_motor_temperature": {
+        "name": "Motortemperatur"
+      },
+      "shfw_controller_temperature": {
+        "name": "Temperatur Motorsteuergerät"
+      },
+      "shfw_power_reduction": {
+        "name": "Leistungsreduzierung (heißer Motor)"
+      },
+      "shfw_trip_energy": {
+        "name": "Energie der Fahrt (netto)"
+      },
       "bms1_power": {
         "name": "Akkuleistung"
       },

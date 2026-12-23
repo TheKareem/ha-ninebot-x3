@@ -186,6 +186,22 @@ GT3 D, MAX G3, F3 und ZT3 Pro melden das Laden selbst. Dort ist die Ladeleistung
 | Zusatzakku Vollkapazität | Ah | BMS2 0x5A | Ja | `bms2_rbmscapacity2` |
 | Zusatzakku Leistung | W | Berechnet | Ja | `bms2_power` |
 
+## Nur mit der Firmware SHFW
+
+Diese Werte liest die Integration nur bei GT3 D, GT3 und GT3 Pro und nur, wenn dort die alternative Firmware SHFW läuft. Mit der Originalfirmware legt Home Assistant diese Entitäten nicht an, auch nicht deaktiviert. Die Register stammen aus der Untersuchung von SHFW 5.0.1 Beta für den GT3 und sind noch an keinem Scooter geprüft.
+
+| Name | Einheit | Quelle | Aktiv | Schlüssel |
+|---|---|---|---|---|
+| Motortemperatur | °C | MCU 0xEF | Falls SHFW erkannt | `shfw_motor_temperature` |
+| Temperatur Motorsteuergerät | °C | MCU 0xF0 | Falls SHFW erkannt | `shfw_controller_temperature` |
+| Leistungsreduzierung (heißer Motor) | % | MCU 0xF1 | Falls SHFW erkannt | `shfw_power_reduction` |
+| Energie der Fahrt (netto) | Wh | VCU 0x4D | Falls SHFW erkannt | `shfw_trip_energy` |
+
+- **Erkennung:** SHFW legt im Motorsteuergerät (MCU) ab 0xE4 den Text `cfw.sh` ab. Er steht in derselben Antwort wie die Temperaturen. Ohne diesen Text wird kein Wert übernommen. Gefragt wird nach den übrigen Messwerten, bei der vollständigen Abfrage und während der Fahrt, bei erkanntem SHFW immer. Bleibt die Antwort aus, dauert die Abfrage höchstens eine Sekunde länger.
+- **Im Stand:** Das Motorsteuergerät schläft. Temperaturen und Energie bleiben dann auf dem letzten Wert stehen, die Leistungsreduzierung ist nicht verfügbar. Kurz nach dem Einschalten meldet SHFW für beide Temperaturen 25 °C.
+- **Zurück zur Originalfirmware:** Fehlt der Text in einer Antwort, sind die Werte sofort nicht verfügbar. Nach drei Abfragen ohne SHFW entfernt die Integration die Entitäten. Eine Abfrage ohne Antwort zählt nur während der Fahrt.
+- **Energie der Fahrt:** Verbrauch minus Rückgewinnung, mindestens 0. Die Einheit ist wahrscheinlich, aber nicht bestätigt.
+
 ## Was die Messwerte bedeuten
 
 Diese Beobachtungen beziehen sich auf das erprobte GT3-D-Profil.

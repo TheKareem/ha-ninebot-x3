@@ -29,6 +29,8 @@ class ScooterModel:
     ble: int = 0x04
     # The meaning of the registers was traced in this model's VCU and BMS firmware.
     known_firmware: bool = False
+    # SHFW was analysed for the GT3 only. Other models are never asked for it.
+    may_run_shfw: bool = False
 
     def transport(self, generation):
         gen3 = generation == "gen3"
@@ -89,13 +91,15 @@ class ScooterModel:
         return tuple(r for r in EXTRA if r[1] in fields)
 
 
-GT3_D = ScooterModel("gt3_d", "Segway GT3 D", ("03SD",), 257, 13, known_firmware=True)
+GT3_D = ScooterModel(
+    "gt3_d", "Segway GT3 D", ("03SD",), 257, 13, known_firmware=True, may_run_shfw=True
+)
 MODELS = {
     m.key: m
     for m in (
         GT3_D,
-        ScooterModel("gt3", "Segway GT3", ("03SE",), 257, 13),
-        ScooterModel("gt3_pro", "Segway GT3 Pro", ("03GG",), 257, 20),
+        ScooterModel("gt3", "Segway GT3", ("03SE",), 257, 13, may_run_shfw=True),
+        ScooterModel("gt3_pro", "Segway GT3 Pro", ("03GG",), 257, 20, may_run_shfw=True),
         ScooterModel(
             "max_g3",
             "Ninebot MAX G3 / G3 Plus",

@@ -9,6 +9,8 @@ async def async_get_config_entry_diagnostics(hass, entry):
         "generation": coordinator.generation,
         "options": coordinator.options,
         "second_battery_seen": coordinator.has_second,
+        "shfw_seen": coordinator.has_shfw,
+        "shfw_answer": coordinator.shfw_answer,
         "state": {
             k: values.get(k) for k in ("status", "in_range", "rssi", "failures", "last_success")
         },

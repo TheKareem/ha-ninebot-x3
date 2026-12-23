@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import shutil
+import struct
 from contextlib import asynccontextmanager
 from pathlib import Path
 from time import monotonic
@@ -22,7 +23,7 @@ from homeassistant.helpers import entity_registry as er
 from scootscoot import client as library
 from scootscoot.framing import CMD_AUTH, CMD_PRE_COMM, CMD_SET_PWD
 
-from custom_components.ha_ninebot_x3 import card, coordinator, pairing, pairing_flow, protocol
+from custom_components.ha_ninebot_x3 import card, coordinator, pairing, pairing_flow, protocol, shfw
 from custom_components.ha_ninebot_x3.const import DOMAIN
 from custom_components.ha_ninebot_x3.diagnostics import async_get_config_entry_diagnostics
 
@@ -39,8 +40,9 @@ class Session:
         self.calls = []
         self.data = FIXTURE.copy()
 
-    async def read_raw(self, board, index, size):
-        name = next(k for k, v in protocol.ADDRESS.items() if v == board)
+    async def read_raw(self, board, index, size, **options):
+        boards = protocol.ADDRESS | {"MCU": 0x02}
+        name = next(k for k, v in boards.items() if v == board)
         token = f"{name}:0x{index:02X}"
         self.calls.append(token)
         raw = self.data.get(token)
@@ -539,6 +541,112 @@ async def test_battery_temperatures_without_a_sensor(tmp_path, monkeypatch, capl
         scooter.registers[temperatures] = "160016001700ff00150015001600ff00"
         await restart()
         assert set(probes()) == fitted | {"probe_8"}
+
+
+@pytest.mark.asyncio
+async def test_shfw_sensors_only_with_shfw(tmp_path, monkeypatch, caplog):
+    scooter = simulated_scooter()
+    block, energy, speed = (0x02, 0xE4), (0x16, 0x4D), (0x16, 0x57)
+    scooter.registers[energy] = "d204"  # Must not be shown without SHFW.
+    scooter.silent = {0x02}
+    monkeypatch.setattr(shfw, "REPLY_SECONDS", 0.05)
+    live = b"cfw.sh".ljust(22, b"\0")
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        entry = (await attempt(hass, flow_id))["result"]
+        await hass.async_block_till_done(wait_background_tasks=True)
+        registry = er.async_get(hass)
+
+        def states():
+            found = registry.entities.get_entries_for_config_entry_id(entry.entry_id)
+            return {
+                e.unique_id.removeprefix(f"{SERIAL}_shfw_"): hass.states.get(e.entity_id).state
+                for e in found
+                if "_shfw_" in e.unique_id
+            }
+
+        async def poll(full=False):
+            coord = entry.runtime_data
+            coord._due = 0
+            if full:
+                coord._detail_due = 0
+            await coord.async_refresh()
+            await hass.async_block_till_done(wait_background_tasks=True)
+            # Whatever the motor controller does, the regular readings are complete.
+            assert coord.data["status"] == "ok" and coord.data["bms1_rbmssoc"] == 95
+
+        async def restart():
+            assert await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done(wait_background_tasks=True)
+
+        def asked():
+            return scooter.boards.count(0x02)
+
+        # Silent: no sensors, not even disabled ones, and no question while parked.
+        assert states() == {} and asked() == 1
+        await poll()
+        assert states() == {} and asked() == 1
+        scooter.registers[speed] = "6400"
+        await poll()
+        assert states() == {} and asked() == 2
+        # Original firmware: it answers with something else.
+        scooter.silent = set()
+        for other in ("00" * 28, "11" * 28):
+            scooter.registers[block] = other
+            await poll()
+            await restart()
+            assert states() == {}
+        # SHFW is found on a ride.
+        scooter.registers[block] = (live + struct.pack("<3h", 450, 387, 12)).hex()
+        await poll()
+        assert states() == {
+            "motor_temperature": "45.0",
+            "controller_temperature": "38.7",
+            "power_reduction": "12",
+            "trip_energy": "1234",
+        }
+        # Parked with a sleeping motor controller: only the momentary value disappears.
+        scooter.registers[speed] = "0000"
+        scooter.silent = {0x02}
+        parked = {
+            "motor_temperature": "45.0",
+            "controller_temperature": "38.7",
+            "power_reduction": "unavailable",
+            "trip_energy": "1234",
+        }
+        for _ in range(4):
+            await poll()
+            assert states() == parked
+        await restart()
+        assert states() == parked
+        diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+        assert diagnostics["shfw_seen"] is True and diagnostics["shfw_answer"] is None
+        # One reply without the marker hides the values. SHFW may still be starting.
+        shfw_reply, scooter.registers[block] = scooter.registers[block], "00" * 28
+        scooter.silent = set()
+        await poll()
+        assert set(states().values()) == {"unavailable"}
+        scooter.registers[block] = shfw_reply
+        await poll()
+        assert states()["motor_temperature"] == "45.0"
+        # Back to the original firmware: the sensors disappear for good.
+        scooter.registers[block] = "11" * 28
+        await poll()
+        await poll()
+        assert set(states().values()) == {"unavailable"}
+        await poll()
+        assert states() == {}
+        await restart()
+        assert states() == {}
+        # They come back with SHFW, and also go if nobody answers during a ride.
+        scooter.registers[block] = shfw_reply
+        await poll(full=True)
+        assert len(states()) == 4
+        scooter.registers[speed] = "6400"
+        scooter.silent = {0x02}
+        for _ in range(3):
+            assert len(states()) == 4
+            await poll()
+        assert states() == {}
 
 
 @pytest.mark.asyncio
