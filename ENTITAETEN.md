@@ -200,6 +200,7 @@ Diese Werte liest die Integration bei GT3 D, GT3, GT3 Pro, MAX G3, F3 und ZT3 Pr
 - **Erkennung:** SHFW legt im Motorsteuergerät (MCU) ab 0xE4 den Text `cfw.sh` ab. Er steht in derselben Antwort wie die Temperaturen. Ohne diesen Text wird kein Wert übernommen. Gefragt wird nach den übrigen Messwerten, bei der vollständigen Abfrage und während der Fahrt, bei erkanntem SHFW immer. Bleibt die Antwort aus, dauert die Abfrage höchstens eine Sekunde länger.
 - **Im Stand:** Das Motorsteuergerät schläft. Temperaturen und Energie bleiben dann auf dem letzten Wert stehen, die Leistungsreduzierung ist nicht verfügbar. Kurz nach dem Einschalten meldet SHFW für beide Temperaturen 25 °C.
 - **Zurück zur Originalfirmware:** Fehlt der Text in einer Antwort, sind die Werte sofort nicht verfügbar. Nach drei Abfragen ohne SHFW entfernt die Integration die Entitäten. Eine Abfrage ohne Antwort zählt nur während der Fahrt.
+- **Ausgeblendete Werte:** Der Wartungscode, „Wartung erforderlich“ und die vorsichtige Restreichweite (80 %) fehlen, solange SHFW erkannt ist. SHFW aktualisiert den Wartungscode laut Untersuchung nicht, und die vorsichtige Restreichweite beträgt dort nicht 80 %. Mit der Originalfirmware kommen die Entitäten zurück.
 - **Energie der Fahrt:** Verbrauch minus Rückgewinnung, mindestens 0. Die Einheit ist wahrscheinlich, aber nicht bestätigt.
 
 ## Was die Messwerte bedeuten
