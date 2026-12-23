@@ -1,68 +1,68 @@
 # ha-ninebot-x3
 
-Home-Assistant-Integration für **Segway- und Ninebot-Scooter der dritten Generation**. Sie liest Akku-, Fahr- und Diagnosewerte lokal über Bluetooth aus, ohne Segway-Cloud.
+Home Assistant integration for **third-generation Segway and Ninebot scooters**. It reads battery, ride and diagnostic data locally over Bluetooth, without the Segway cloud.
 
-[![In HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=TheKareem&repository=ha-ninebot-x3&category=integration)
+[![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=TheKareem&repository=ha-ninebot-x3&category=integration)
 
-## Funktionen
+## Features
 
-- **Akku:** Ladestand, Spannung, Strom, Leistung, Kapazität, Temperaturen und einzelne Zellspannungen
-- **Fahrzeug:** Geschwindigkeit, Restreichweite, Kilometerstand, Fahrzeit, Fehler- und Warncodes
-- **Einrichtung in Home Assistant:** Scooter werden automatisch gefunden und per Tastendruck gekoppelt. Ein vorhandener BLE-Schlüssel lässt sich weiterverwenden.
-- **Letzte Werte bleiben sichtbar**, wenn der Scooter nicht verbunden ist, auch nach einem Neustart. Momentanwerte wie Geschwindigkeit und Strom werden dann unverfügbar.
-- **Einstellbare Abfrageintervalle** für jeden Scooter und eine Schaltfläche zum sofortigen Aktualisieren
-- **Größere Reichweite** über ESPHome Bluetooth Proxys
+- **Battery:** charge level, voltage, current, power, capacity, temperatures and individual cell voltages
+- **Vehicle:** speed, estimated range, odometer, riding time, error and warning codes
+- **Setup in Home Assistant:** scooters are discovered automatically and paired with one button press. You can also keep using an existing BLE key.
+- **Last readings stay visible** while the scooter is disconnected, even after a restart. Momentary values such as speed and current become unavailable.
+- **Adjustable polling intervals** for each scooter and a button to refresh right away
+- **Longer range** with ESPHome Bluetooth proxies
 
-Der Umfang hängt vom Modell ab. Alle Werte stehen in der [Entitätenliste](ENTITAETEN.md).
+The available values depend on the model. See the [full entity list](ENTITAETEN.md) (in German).
 
-## Modelle
+## Models
 
-| Modell | Zellspannungen | Stand |
+| Model | Cell voltages | Status |
 |---|---:|---|
-| GT3 D | 13 | Am Fahrzeug erprobt, voller Umfang |
-| MAX G3 / G3 Plus | 13 | Verbindung am G3 bestätigt, Messwerte experimentell |
-| ZT3 Pro | 13 | Verbindung bestätigt, Messwerte experimentell |
-| GT3 | 13 | Experimentell |
-| GT3 Pro | 20 | Experimentell |
-| F3 / F3 Pro | 13 | Experimentell |
-| E3 / E3 Pro | – | Experimentell, nur Akku- und Verbindungsdaten |
-| Weitere X3-Modelle | – | Experimentell, Basiswerte |
+| GT3 D | 13 | Works, with the most values |
+| MAX G3 / G3 Plus | 13 | Works, tested on the G3 |
+| ZT3 Pro | 13 | Works |
+| GT3 | 13 | Experimental |
+| GT3 Pro | 20 | Experimental |
+| F3 / F3 Pro | 13 | Experimental |
+| E3 / E3 Pro | – | Experimental, battery and connection data only |
+| Other X3 models | – | Experimental, basic values |
 
-Beim E3 und bei weiteren X3-Modellen wählst du das Modell während der Einrichtung selbst aus.
+For the E3 and other X3 models, you choose the model yourself during setup.
 
 ## Installation
 
-Du brauchst Home Assistant ab **2026.12.0** und einen Bluetooth-Adapter oder aktiven Bluetooth Proxy in Reichweite des Scooters.
+You need Home Assistant **2026.12.0** or later and a Bluetooth adapter or active Bluetooth proxy within range of the scooter.
 
-1. Öffne das Repository über die Schaltfläche oben in HACS. Alternativ füge `https://github.com/TheKareem/ha-ninebot-x3` unter **HACS → ⋮ → Benutzerdefinierte Repositories** als **Integration** hinzu.
-2. Lade **ha-ninebot-x3** herunter und starte Home Assistant neu.
+1. Open the repository in HACS with the button above. Or go to **HACS → ⋮ → Custom repositories** and add `https://github.com/TheKareem/ha-ninebot-x3` as an **Integration**.
+2. Download **ha-ninebot-x3** and restart Home Assistant.
 
-Ohne HACS kopierst du den Ordner `custom_components/ha_ninebot_x3` nach `/config/custom_components/` und startest Home Assistant neu.
+Without HACS, copy the folder `custom_components/ha_ninebot_x3` to `/config/custom_components/` and restart Home Assistant.
 
-## Scooter koppeln
+## Pair your scooter
 
-1. Schalte den Scooter ein, stelle ihn in die Nähe des Empfängers und trenne andere Bluetooth-Apps.
-2. Öffne **Einstellungen → Geräte & Dienste** und richte den gefundenen Scooter ein. Wird er nicht angezeigt, wähle **Integration hinzufügen → ha-ninebot-x3**.
-3. Lass das Feld **BLE-Schlüssel** leer und bestätige die Kopplung. Drücke die Taste am Scooter **einmal**, sobald das Display dich dazu auffordert. Du hast dafür 60 Sekunden.
+1. Turn the scooter on, park it near the adapter or proxy and disconnect other Bluetooth apps.
+2. Open **Settings → Devices & services** and set up the discovered scooter. If it isn't listed, choose **Add integration → ha-ninebot-x3**.
+3. Leave the **BLE key** field blank and confirm the pairing. Press the button on the scooter **once** when its display prompts you. You have 60 seconds.
 
 > [!IMPORTANT]
-> Jede Kopplung setzt ein neues BLE-Passwort. Andere Apps können dadurch ihren Zugang verlieren. Trägst du stattdessen deinen vorhandenen BLE-Schlüssel ein (32 Hexadezimalzeichen), bleibt das Passwort unverändert und du musst keine Taste drücken.
+> Every pairing sets a new BLE password, so other apps may lose access. If you enter your existing BLE key instead (32 hexadecimal characters), the password stays unchanged and you don't need to press the button.
 
-Klappt die Verbindung später nicht mehr, kopple den Scooter unter **Konfigurieren → Neu verbinden** erneut. Einstellungen und Verlauf bleiben erhalten.
+If the connection stops working later, pair the scooter again under **Configure → Reconnect**. Your settings and history are kept.
 
-## Abfrageintervalle
+## Polling intervals
 
-Du änderst sie unter **Konfigurieren → Abfragen und Akku**. Kurze Intervalle erhöhen den Stromverbrauch.
+Change these under **Configure → Polling and battery**. Short intervals increase battery use.
 
-| Einstellung | Standard |
+| Setting | Default |
 |---|---:|
-| Abfrage im Stand | 600 s (0 = aus) |
-| Abfrage bei Fahrt oder Stromfluss | 120 s |
-| Mindestabstand für Diagnosen | 3.600 s |
+| Poll while parked | 600 s (0 = off) |
+| Poll while moving or drawing current | 120 s |
+| Minimum interval for diagnostics | 3,600 s |
 
-## ESPHome Bluetooth Proxy
+## ESPHome Bluetooth proxy
 
-Der Proxy muss aktive Verbindungen erlauben ([Beispieldatei](examples/esphome-bluetooth-proxy.yaml)):
+The proxy must allow active connections ([example file](examples/esphome-bluetooth-proxy.yaml)):
 
 ```yaml
 esp32_ble_tracker:
@@ -73,10 +73,10 @@ bluetooth_proxy:
   connection_slots: 3
 ```
 
-## Hilfe
+## Help
 
-- **Scooter wird nicht gefunden:** Schalte ihn direkt neben dem Empfänger ein und wähle **Erneut suchen**. Er erscheint erst, wenn Home Assistant seinen vollständigen Bluetooth-Namen empfängt.
-- **Kopplung schlägt fehl:** Suche unter **Einstellungen → System → Protokolle** nach `Pairing attempt=` und füge diese Zeile einem [Issue](https://github.com/TheKareem/ha-ninebot-x3/issues) bei. Sie enthält weder Passwort noch Seriennummer.
-- **Zugangsdaten schützen:** Das BLE-Passwort liegt lokal in `.storage`. Teile diese Dateien und deine Backups nicht.
+- **Scooter not found:** Turn it on right next to the adapter or proxy and choose **Search again**. It only appears once Home Assistant receives its complete Bluetooth name.
+- **Pairing fails:** Search for `Pairing attempt=` under **Settings → System → Logs** and add that line to an [issue](https://github.com/TheKareem/ha-ninebot-x3/issues). It contains neither the password nor the serial number.
+- **Protect your credentials:** The BLE password is stored locally in `.storage`. Don't share those files or your backups.
 
-Dieses Projekt steht unter der [MIT-Lizenz](LICENSE) und ist nicht mit Segway oder Ninebot verbunden. [Quellen und Lizenzhinweise](NOTICE.md)
+This project is available under the [MIT license](LICENSE) and is not affiliated with Segway or Ninebot. [Sources and license notices](NOTICE.md)
