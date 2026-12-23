@@ -7,6 +7,8 @@ Die Home-Assistant-Komponente steht unter der MIT-Lizenz. Es gibt keine Verbindu
 - [scootscoot](https://github.com/andyshinn/scootscoot) übernimmt den BLE-Transport und die Anmeldung mit Gen2 oder Gen3 als separat installierte Python-Abhängigkeit. Siehe auch [scootscoot-ha](https://github.com/andyshinn/scootscoot-ha).
 - [Protokolldokumentation](https://nootnooot.codeberg.page/segway-ninebot-ble/) und [CLI](https://codeberg.org/NootNooot/segway-ninebot-ble-cli) von NootNooot dienten als Referenz für Gen2 und das lokale Passwortformat. Die CLI wird zur Laufzeit nicht benötigt.
 
+- Die Scooter-Zeichnungen der Dashboard-Karte sind eigene Vektorgrafiken. Produktfotos oder Logos des Herstellers sind nicht enthalten.
+
 ## Modellquellen
 
 - Die [EU-Erklärungen für GT3](https://assets.segway-cdn.com/EU-DoC/Multi-language-EU-DoC/GT3-EU-DOC.pdf), [GT3 Pro](https://assets.segway-cdn.com/EU-DoC/Multi-language-EU-DoC/GT3-Pro-EU-DOC.pdf), [F3 und F3 Pro](https://assets.segway-cdn.com/EU-DoC/Multi-language-EU-DoC/F3-F3-Pro-EU-DOC.pdf), [ZT3 Pro](https://assets.segway-cdn.com/EU-DoC/Multi-language-EU-DoC/ZT3-Pro-E-D-I-EU-DOC.pdf) und [MAX G3](https://boardshop.no/media/multicase/documents/segway/coc_max_g3-d.pdf) liefern die Präfixe der Seriennummern. Ob ein Fahrzeug sie über BLE ausstrahlt, hängt von seiner Firmware ab.

@@ -21,7 +21,7 @@ from homeassistant.core import HomeAssistant
 from scootscoot.crypto import CryptoStatus, NbCrypto
 from scootscoot.framing import BT_ID, CMD_AUTH, CMD_PRE_COMM, CMD_SET_PWD, SYNC1
 from scootscoot.handshake import Handshake
-from test_integration import ADDRESS, RADIO, SERIAL
+from test_integration import ADDRESS, RADIO, SERIAL, simulate_frontend
 
 from custom_components.ha_ninebot_x3 import link, pairing, pairing_log, protocol
 from custom_components.ha_ninebot_x3.const import DOMAIN
@@ -210,6 +210,7 @@ async def test_ha_assistant(tmp_path, monkeypatch, caplog):
     await loader.async_get_custom_components(hass)
     assert await bootstrap.async_load_base_functionality(hass)
     hass.config.components.update({"bluetooth_adapters", "bluetooth"})
+    simulate_frontend(hass, monkeypatch)
     info = SimpleNamespace(name=SERIAL, address=ADDRESS, device=RADIO, connectable=True)
     monkeypatch.setattr(bluetooth, "async_ble_device_from_address", Mock(return_value=RADIO))
     monkeypatch.setattr(bluetooth, "async_last_service_info", Mock(return_value=None))

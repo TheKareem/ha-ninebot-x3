@@ -71,7 +71,9 @@
   ],
   "config_flow": true,
   "dependencies": [
-    "bluetooth_adapters"
+    "bluetooth_adapters",
+    "frontend",
+    "http"
   ],
   "documentation": "https://github.com/TheKareem/ha-ninebot-x3",
   "integration_type": "device",

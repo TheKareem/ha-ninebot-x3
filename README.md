@@ -11,6 +11,7 @@ Home Assistant integration for **third-generation Segway and Ninebot scooters**.
 - **Setup in Home Assistant:** scooters are discovered automatically and paired with one button press. You can also keep using an existing BLE key.
 - **Last readings stay visible** while the scooter is disconnected, even after a restart. Momentary values such as speed and current become unavailable.
 - **Adjustable polling intervals** for each scooter and a button to refresh right away
+- **Dashboard card** with a picture of your scooter
 - **Longer range** with ESPHome Bluetooth proxies
 
 The available values depend on the model. See the [full entity list](ENTITAETEN.md) (in German).
@@ -49,6 +50,14 @@ Without HACS, copy the folder `custom_components/ha_ninebot_x3` to `/config/cust
 > Every pairing sets a new BLE password, so other apps may lose access. If you enter your existing BLE key instead (32 hexadecimal characters), the password stays unchanged and you don't need to press the button.
 
 If the connection stops working later, pair the scooter again under **Configure → Reconnect**. Your settings and history are kept.
+
+## Dashboard card
+
+Open a dashboard, choose **Edit → Add card** and search for **Ninebot X3 scooter**. If the card is missing after an update, reload the page.
+
+The card shows the battery level and temperatures on a picture of the scooter, and the signal symbol shows whether it is in range and how strong the signal is. With several scooters you choose one on the card first, or set it in the card's settings. You can also set how many values (0 to 12) appear below the picture.
+
+The ZT3 Pro has its own picture. Other models show a simple outline for now.
 
 ## Polling intervals
 
