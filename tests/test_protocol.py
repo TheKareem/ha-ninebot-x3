@@ -136,7 +136,7 @@ def test_translations_and_metadata():
     hacs = json.loads((ROOT.parents[1] / "hacs.json").read_text())
     assert manifest["name"] == hacs["name"] == "ha-ninebot-x3"
     # Keep this version until the maintainer requests a version change.
-    assert manifest["version"] == "1.0.4"
+    assert manifest["version"] == "1.0.5"
     assert {item["local_name"] for item in manifest["bluetooth"] if "local_name" in item} == {
         p + "*" for p in PREFIXES
     }
