@@ -1,8 +1,8 @@
 # ha-ninebot-x3 · Entitäten nach Modell
 
-Die folgende Tabelle beschreibt das vollständige GT3-D-Profil. [Die Modellübersicht](README.md#modelle-und-teststand) nennt die jeweiligen Teilmengen und den Teststand. Die Basismodelle verwenden nur ausgewählte VCU- und BMS-Register und die Verbindungsdiagnose. Beim GT3 Pro kommen die Zellgruppen 14 bis 20 mit den Schlüsseln `cell_14` bis `cell_20` aus BMS1 0xA0 hinzu. Alle sieben sind standardmäßig eingeschaltet. E3 und das allgemeine Profil stellen keine Zellspannungen bereit. Die Zusatzakkuprüfung ist auf das GT3-D-Profil beschränkt.
+Die folgende Tabelle beschreibt das vollständige GT3-D-Profil. [Die Modellübersicht](README.md#models) nennt die jeweiligen Teilmengen und den Teststand. Die Basismodelle verwenden nur ausgewählte VCU- und BMS-Register und die Verbindungsdiagnose. Beim GT3 Pro kommen die Zellgruppen 14 bis 20 mit den Schlüsseln `cell_14` bis `cell_20` aus BMS1 0xA0 hinzu. Alle sieben sind standardmäßig eingeschaltet. E3 und das allgemeine Profil stellen keine Zellspannungen bereit. Die Zusatzakkuprüfung ist auf das GT3-D-Profil beschränkt.
 
-Die Spalte „Aktiv“ bezeichnet die Voreinstellung bei der Einrichtung. Die stabilen Schlüssel sind der hintere Teil der Unique ID. Die sichtbaren Entity-IDs vergibt Home Assistant je nach Sprache und Gerätename. Noch nie gelesene Werte erscheinen als nicht verfügbar. Ohne Verbindung bleiben die [zuletzt gelesenen Werte](README.md#intervalle-und-ausfälle) stehen, Momentanwerte wie Geschwindigkeit und Strom nicht. Hinweise zur Messgenauigkeit stehen in der [Anleitung](README.md#was-die-messwerte-bedeuten).
+Die Spalte „Aktiv“ bezeichnet die Voreinstellung bei der Einrichtung. Die stabilen Schlüssel sind der hintere Teil der Unique ID. Die sichtbaren Entity-IDs vergibt Home Assistant je nach Sprache und Gerätename. Noch nie gelesene Werte erscheinen als nicht verfügbar. Ohne Verbindung bleiben die [zuletzt gelesenen Werte](README.md#features) stehen, Momentanwerte wie Geschwindigkeit und Strom nicht. Hinweise zur Messgenauigkeit stehen [am Ende dieser Seite](#was-die-messwerte-bedeuten).
 
 VCU steht für Fahrzeugsteuerung, BMS für Batteriemanagement. Basiswerte werden bei jeder erfolgreichen Abfrage gelesen. Die Spalte „Quelle“ kennzeichnet seltener gelesene Diagnosen mit „Detail“.
 
@@ -167,3 +167,19 @@ VCU steht für Fahrzeugsteuerung, BMS für Batteriemanagement. Basiswerte werden
 | Zusatzakku · Extremladung (Rohwert) | – | BMS2 0xF7 | Nein | `bms2_rbmsextremechargetimelt` |
 | Zusatzakku Vollkapazität | Ah | BMS2 0x5A | Ja | `bms2_rbmscapacity2` |
 | Zusatzakku Leistung | W | Berechnet | Ja | `bms2_power` |
+
+## Was die Messwerte bedeuten
+
+Diese Beobachtungen beziehen sich auf das erprobte GT3-D-Profil.
+
+| Bereich | Auswertung |
+|---|---|
+| Hauptakku | Der Hauptsensor liest den BMS-Wert 0x8F. Der separate VCU-Wert 0x55 kann direkt nach dem Verbindungsaufbau abweichen. Die Integration liest bei mehr als fünf Prozentpunkten Abweichung oder bei einem Fehlercode nach zwei Sekunden erneut VCU-Akku, Reichweite und Fehlercode. |
+| Zellen | Die Zellspannungen stammen aus einem Block. Home Assistant zeigt sie mit drei Nachkommastellen an, also in der Auflösung des Scooters von einem Millivolt. Zusammenfassungen erscheinen nur bei vollständig plausiblen 13 bzw. 20 Zellgruppen. Die Differenz zur Packspannung ist vorzeichenbehaftet. |
+| Temperaturen | Acht BMS-Plätze, davon im Test sechs gültig. 4 und 8 lieferten 255 und sind voreingestellt deaktiviert. Die Temperatur des Steuergeräts kommt aus der VCU. |
+| Fahrdaten | Kilometerstand, Geschwindigkeit, geschätzte Reichweite, Betriebs- und Fahrzeit folgen dem GT3-D-Profil. Die Reichweite schwankt auch im Stand. Rohwerte von Fahrt und Modi sind optional. |
+| Leistung | Die Akkuleistung ist Spannung mal vorzeichenbehaftetem Strom. Um die geschätzte Ladeleistung und den Binärsensor für das Laden zu erhalten, während einer echten Ladung im Stand manuell aktualisieren und das gemessene Stromvorzeichen in den Optionen wählen. Erst oberhalb von 0,15 A in Laderichtung gilt Laden als aktiv. Bei Bewegung oder unbekannter Geschwindigkeit bleibt die Schätzung unverfügbar. Die Netzleistung des Ladegeräts ist damit nicht messbar. |
+| Alterung | Zyklen, Tiefentladungen, Kapazität und Restkapazität werden nach Profil angezeigt. Restkapazität geteilt durch Bezugsgröße beschreibt den Ladestand. Für die Akkugesundheit (SOH) ist keine verifizierte Kennzahl bekannt. |
+| Fehler und Wartung | Numerische Codes und Binärsensoren für Werte ungleich null. Beim lokalen Test erschien kurzzeitig 10, danach 0. Die Bedeutung ist ungeklärt. Der optionale Sensor „Fehlercode bei Verbindungsbeginn“ bewahrt die erste Ablesung der jeweiligen Sitzung. Bei fehlender Kontrollantwort bleibt der erste gültige Wert erhalten. |
+| Diagnose | Die vollständige Abfrage umfasst 82 Feldnamen auf 81 unterschiedlichen Registerblöcken. VCU 0x31 hat zwei Namen. Im direkten Test reagierten 80 Blöcke. TFT 0x01 blieb ohne gültige Antwort. Hexwerte sind Rohdaten. Die Restladezeit ergab auch bei 0 A einen Wert und ist ungeprüft. |
+| Zusatzakku | Die optionale Prüfung verlangt eine eigene plausible Batteriekennung und Spannung. Eine Firmwareangabe allein genügt nicht. Die 19 zusätzlichen Entitäten sind experimentell und wurden mit simulierten Antworten getestet. |
