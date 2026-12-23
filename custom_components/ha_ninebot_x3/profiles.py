@@ -15,7 +15,7 @@ from scootscoot.profiles.types import (
     DeviceProfile,
 )
 
-from .registers import BASIC, EXTRA
+from .registers import BASIC, BATTERY_DETAILS, EXTRA
 
 
 @dataclass(frozen=True)
@@ -27,9 +27,8 @@ class ScooterModel:
     cells: int
     generation: str = "gen2"
     ble: int = 0x04
-    # Both are only proven for the GT3 D, from its firmware.
-    signed_temperatures: bool = False
-    reports_status: bool = False
+    # The meaning of the registers was traced in this model's VCU and BMS firmware.
+    known_firmware: bool = False
 
     def transport(self, generation):
         gen3 = generation == "gen3"
@@ -54,21 +53,23 @@ class ScooterModel:
         for board, field, index, size in BASIC:
             if self.key == "e3" and board != "BMS1":
                 continue
-            if field in {
-                "rMaintainCode",
-                "rBmsTmp3",
-                "rSingleMileage",
-                "rSingleRideTime",
-                "rAverageSpeed",
-            }:
+            if field == "rBmsTmp3":
                 continue
-            if (
-                field in {"rTimeFull", "rChargeStatus", "rBmsCycleCountLT"}
-                and self.key != "gt3_pro"
-            ):
-                continue
-            if field == "rChargeStatus":
-                size = 2
+            if not self.known_firmware:
+                if field in {
+                    "rMaintainCode",
+                    "rSingleMileage",
+                    "rSingleRideTime",
+                    "rAverageSpeed",
+                }:
+                    continue
+                if (
+                    field in {"rTimeFull", "rChargeStatus", "rBmsCycleCountLT"}
+                    and self.key != "gt3_pro"
+                ):
+                    continue
+                if field == "rChargeStatus":
+                    size = 2
             if field == "rBmsCellVolFrequence":
                 if not self.cells:
                     continue
@@ -82,21 +83,38 @@ class ScooterModel:
             return EXTRA
         if self.key == "e3":
             return ()
-        return tuple(r for r in EXTRA if r[1] in {"rCtrlV", "rMCUV", "rBmsV", "rBmsVer", "rBleV"})
+        fields = {"rCtrlV", "rMCUV", "rBmsV", "rBmsVer", "rBleV"}
+        if self.known_firmware:
+            fields |= BATTERY_DETAILS
+        return tuple(r for r in EXTRA if r[1] in fields)
 
 
-GT3_D = ScooterModel(
-    "gt3_d", "Segway GT3 D", ("03SD",), 257, 13, signed_temperatures=True, reports_status=True
-)
+GT3_D = ScooterModel("gt3_d", "Segway GT3 D", ("03SD",), 257, 13, known_firmware=True)
 MODELS = {
     m.key: m
     for m in (
         GT3_D,
         ScooterModel("gt3", "Segway GT3", ("03SE",), 257, 13),
         ScooterModel("gt3_pro", "Segway GT3 Pro", ("03GG",), 257, 20),
-        ScooterModel("max_g3", "Ninebot MAX G3 / G3 Plus", ("1CGA", "1CGB", "1CGI"), 258, 13),
-        ScooterModel("f3", "Ninebot F3 / F3 Pro", ("1EFE", "1EFD", "1EFK", "1EFJ"), 259, 13),
-        ScooterModel("zt3_pro", "Segway ZT3 Pro", ("1K1E", "1K1D", "1K1I"), 256, 13),
+        ScooterModel(
+            "max_g3",
+            "Ninebot MAX G3 / G3 Plus",
+            ("1CGA", "1CGB", "1CGI"),
+            258,
+            13,
+            known_firmware=True,
+        ),
+        ScooterModel(
+            "f3",
+            "Ninebot F3 / F3 Pro",
+            ("1EFE", "1EFD", "1EFK", "1EFJ"),
+            259,
+            13,
+            known_firmware=True,
+        ),
+        ScooterModel(
+            "zt3_pro", "Segway ZT3 Pro", ("1K1E", "1K1D", "1K1I"), 256, 13, known_firmware=True
+        ),
         ScooterModel("e3", "Ninebot E3 / E3 Pro", (), 261, 0, ble=0x21),
         ScooterModel("x3", "Ninebot X3", (), None, 0),
     )

@@ -91,6 +91,16 @@ EXTRA = (
     ("BLE", "rFindMyEnable", 0x20, 2),
     ("TFT", "rTftV", 0x01, 2),
 )
+# The GT3 D, MAX G3, F3 and ZT3 Pro share the same BMS firmware image, 4.1.6.8.
+BATTERY_DETAILS = {
+    "rBmsNominalVoltage",
+    "rMaxPower",
+    "rBmsHealth",
+    "rBmsRemainCapacityLT",
+    "rBmsEnergyThroughputLT",
+    "rBmsCapacityThroughputLT",
+    "rBmsDeepDischargeCountLT",
+}
 SECOND = tuple(
     ("BMS2", key, idx, n)
     for board, key, idx, n in BASIC + EXTRA
@@ -119,20 +129,20 @@ FIELDS = {
     "rRuntime": ("Betriebszeit", "s", 1, 0, 0xFFFFFFFE),
     "rRideTime": ("Fahrzeit", "s", 1, 0, 0xFFFFFFFE),
     "rBodyTemp": ("Steuergerät", "°C", 10, 0, 150),
-    # Meanings and scales from the GT3 D firmware. Only that model reads these.
+    # Meanings and scales from the firmware. Only models with known firmware read these.
     "rSingleMileage": ("Strecke der Fahrt", "km", 10, 0, 6553.5),
     "rSingleRideTime": ("Fahrzeit der Fahrt", "s", 1, 0, 65535),
     "rAverageSpeed": ("Durchschnitt der Fahrt", "km/h", 1, 0, 120),
     "rPreciseMileage": ("Vorsichtige Restreichweite", "km", 100, 0, 500),
-    "rMaxPower": ("Ladegrenze", "%", 1, 1, 100),
+    "rMaxPower": ("Ladegrenze", "%", 1, 80, 100),
     "rBmsRemainCapacityLT": ("Vollkapazität gealtert", "Ah", 100, 0.1, 50),
-    "rBmsHealth": ("Akkugesundheit", "%", 1, 1, 100),
+    "rBmsHealth": ("Akkugesundheit", "%", 1, 80, 100),
     "rBmsNominalVoltage": ("Nennspannung", "V", 10, 40, 60),
     "rBmsCapacityThroughputLT": ("Entladene Kapazität", "Ah", 1000, 0, 4294967),
     "rBmsEnergyThroughputLT": ("Entladene Energie", "Wh", 1, 0, 0xFFFFFFFE),
 }
 COLDEST = -40  # °C, lower readings are implausible.
-# Bits of BMS 0x92 in the GT3 D firmware. Bits 11 to 15 are unknown or unconfirmed.
+# Bits of BMS 0x92 in firmware 4.1.6.8. Bits 11 to 15 are unknown or unconfirmed.
 DISCHARGING, CHARGING = 1 << 1, 1 << 2
 PROTECTION = {
     "overvoltage": 1 << 3,

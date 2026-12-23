@@ -75,9 +75,7 @@ async def validate(
 
 
 def read_field(model, board, field, raw):
-    return unpack(
-        board, field, raw, cells=model.cells, signed_temperatures=model.signed_temperatures
-    )
+    return unpack(board, field, raw, cells=model.cells, signed_temperatures=model.known_firmware)
 
 
 def ensure_target(session, name):
@@ -176,5 +174,5 @@ async def read_session(session, *, full, secondary, charge_sign, model=GT3_D):
         detected = await second_battery(read)
         if detected:
             fast.update(without_unscaled_energy(await block(SECOND)))
-    fast.update(derived(fast, charge_sign, reports_status=model.reports_status))
+    fast.update(derived(fast, charge_sign, reports_status=model.known_firmware))
     return Snapshot(fast, detail, detected)
