@@ -25,7 +25,7 @@ The available values depend on the model. See the [full entity list](ENTITAETEN.
 | ZT3 Pro | 13 | Works |
 | GT3 | 13 | Experimental |
 | GT3 Pro | 20 | Experimental |
-| F3 / F3 Pro | 13 | Experimental |
+| F3 / F3 Pro | 13 | Works, tested on the F3 Pro |
 | E3 / E3 Pro | – | Experimental, battery and connection data only |
 | Other X3 models | – | Experimental, basic values |
 

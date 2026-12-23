@@ -232,7 +232,7 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         entities = er.async_entries_for_config_entry(registry, entry.entry_id)
         print("registry", len(entities), "active", sum(e.disabled_by is None for e in entities))
         lookup = {e.unique_id.removeprefix(SERIAL + "_"): e.entity_id for e in entities}
-        assert len(lookup) == 121
+        assert len(lookup) == 119
         assert sum(e.disabled_by is None for e in entities) == 60
         assert hass.states.get(lookup["bms1_rbmssoc"]).state == "95"
         assert hass.states.get(lookup["vcu_rbattery"]).state == "72"
@@ -340,7 +340,7 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         assert entry.runtime_data.options["detail_seconds"] == 7200
         entities = er.async_entries_for_config_entry(registry, entry.entry_id)
         extended = {e.unique_id.removeprefix(SERIAL + "_"): e.entity_id for e in entities}
-        assert len(extended) == 142
+        assert len(extended) == 140
         assert hass.states.get(extended["charging"]).state == "on"
         assert float(hass.states.get(extended["charge_power"]).state) == 106.74
         assert float(hass.states.get(extended["bms2_rbmsvolt"]).state) == 53.37
@@ -496,6 +496,48 @@ async def test_paired_entry_polls_without_another_password(tmp_path, monkeypatch
         # Password and login frames always fit in one write on this link.
         assert all(link.writes[1] in (27, 29) for link in scooter.links)
         assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+async def test_battery_temperatures_without_a_sensor(tmp_path, monkeypatch, caplog):
+    scooter = simulated_scooter()
+    temperatures = protocol.ADDRESS["BMS1"], 0x96
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        entry = (await attempt(hass, flow_id))["result"]
+        await hass.async_block_till_done(wait_background_tasks=True)
+        registry = er.async_get(hass)
+
+        def probes():
+            found = registry.entities.get_entries_for_config_entry_id(entry.entry_id)
+            keys = {e.unique_id.removeprefix(f"{SERIAL}_"): e for e in found}
+            return {k: e for k, e in keys.items() if k.startswith("probe_")}
+
+        async def restart():
+            assert await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done(wait_background_tasks=True)
+
+        fitted = {f"probe_{i}" for i in (1, 2, 3, 5, 6, 7)}
+        assert entry.runtime_data.data["status"] == "ok"
+        assert set(probes()) == fitted
+        # Entities left behind by earlier versions disappear, enabled or not.
+        for key, disabled in (("probe_4", er.RegistryEntryDisabler.INTEGRATION), ("probe_8", None)):
+            registry.async_get_or_create(
+                "sensor", DOMAIN, f"{SERIAL}_{key}", config_entry=entry, disabled_by=disabled
+            )
+        assert len(probes()) == 8
+        await restart()
+        assert set(probes()) == fitted
+        # A scooter that measures slot 8 gets the entity.
+        scooter.registers[temperatures] = "160016001700ff001500150016001900"
+        await restart()
+        assert set(probes()) == fitted | {"probe_8"}
+        entity = probes()["probe_8"]
+        assert entity.disabled_by is None and entity.original_name == "Battery temperature 8"
+        assert hass.states.get(entity.entity_id).state == "25"
+        # Once measured, it stays even if a later poll has no reading for it.
+        scooter.registers[temperatures] = "160016001700ff00150015001600ff00"
+        await restart()
+        assert set(probes()) == fitted | {"probe_8"}
 
 
 @pytest.mark.asyncio
