@@ -112,6 +112,17 @@
   "options": {
     "step": {
       "init": {
+        "title": "Scooter konfigurieren",
+        "menu_options": {
+          "settings": "Abfragen und Akku",
+          "reconnect": "Neu verbinden"
+        },
+        "menu_option_descriptions": {
+          "settings": "Abfrageintervalle, Zusatzakku und Ladestrom einstellen.",
+          "reconnect": "Koppelt den Scooter erneut und setzt einen neuen BLE-Schlüssel. Du musst dafür die Taste am Scooter drücken."
+        }
+      },
+      "settings": {
         "title": "Abfragen und Akku",
         "description": "Alle Zeiten in ganzen Sekunden. Für einen festen Rhythmus beide Abfrageintervalle gleich setzen. 0 im Stand deaktiviert regelmäßige Abfragen im Stand. Kurze Intervalle erhöhen den Stromverbrauch. Diagnosen werden bei der nächsten fälligen Abfrage mitgelesen. Die Stromrichtung erst nach einem Ladetest auswählen.",
         "data": {
@@ -121,10 +132,40 @@
           "second_battery": "Zusatzakku prüfen",
           "charge_sign": "Vorzeichen des Ladestroms"
         }
+      },
+      "pair_again": {
+        "title": "Kopplung für {model} · {suffix}",
+        "description": "1. Prüfe die letzten vier Zeichen der Seriennummer und die BLE-Adresse **{address}**.\n2. Schalte den stehenden Scooter ein und trenne andere Bluetooth-Apps.\n3. Bestätige unten und drücke die Taste am Scooter einmal, sobald sein Display dich dazu auffordert. Du hast dafür 60 Sekunden.\n\n**Jeder Kopplungsversuch erzeugt ein neues BLE-Passwort.** Andere Apps können dadurch den Zugang verlieren. Home Assistant prüft die Verbindung und speichert das Passwort lokal.",
+        "data": {
+          "confirm": "Ich erlaube die neue Kopplung und akzeptiere, dass andere Apps den Zugang verlieren können."
+        }
       }
     },
     "error": {
-      "whole_seconds": "Gib ganze Sekunden ein."
+      "busy": "Der Scooter ist belegt. Trenne die anderen Bluetooth-Apps.",
+      "unavailable": "Kein erreichbarer aktiver Adapter oder Proxy.",
+      "consent_required": "Bestätige die neue Kopplung, um fortzufahren.",
+      "pair_reconnect_protocol": "Home Assistant hat keine Kopplungsbestätigung empfangen. Die neue Verbindung kam zustande, aber die Antwort des Scooters bei der Anmeldung war unerwartet oder ungültig. Ob das neue Passwort gespeichert wurde, ist unbekannt. Der Protokolleintrag „Pairing attempt“ nennt den fehlgeschlagenen Schritt.",
+      "pair_reconnect_rejected": "Home Assistant hat keine Kopplungsbestätigung empfangen, und der Scooter hat das neue Passwort beim Wiederverbinden abgelehnt. Trenne andere Bluetooth-Apps und starte eine neue Kopplung.",
+      "pair_reconnect_failed": "Home Assistant hat keine Kopplungsbestätigung empfangen. Die Bluetooth-Verbindung zur Prüfung ist fehlgeschlagen oder blieb ohne Antwort. Prüfe Reichweite und freie Verbindungen am Proxy und starte dann eine neue Kopplung.",
+      "pair_password_kept": "Der Scooter hat bereits ein Passwort gespeichert und weder auf das neue Passwort noch auf die Anmeldung damit geantwortet. Die Verbindung selbst hat funktioniert. Wahrscheinlich gilt weiterhin das bisherige Passwort. Ein weiterer Versuch hilft voraussichtlich nicht.",
+      "pair_reconnect_no_reading": "Home Assistant hat keine Kopplungsbestätigung empfangen. Die Anmeldung mit dem neuen Passwort war erfolgreich, aber die Prüfung von Seriennummer und Messwert ist fehlgeschlagen. Prüfe das Modell und die Bluetooth-Verbindung.",
+      "pair_verify_protocol": "Der Scooter hat die Kopplung bestätigt, aber seine Antwort bei der erneuten Anmeldung war unerwartet oder ungültig. Der Protokolleintrag „Pairing attempt“ nennt den fehlgeschlagenen Schritt.",
+      "pair_rejected": "Der Scooter hat die Kopplung oder Anmeldung abgelehnt. Trenne andere Apps und prüfe das Modell.",
+      "pair_storage": "Das Passwort konnte nicht sicher lokal gespeichert werden. Prüfe den Speicherplatz und die Schreibrechte.",
+      "pair_wrong_device": "Die Seriennummer stimmt nicht überein. Es wurde kein Passwort gesetzt. Prüfe die Geräteauswahl.",
+      "pair_failed": "Verbindung oder Messung fehlgeschlagen. Prüfe die Reichweite und starte eine neue Kopplung.",
+      "whole_seconds": "Gib ganze Sekunden ein.",
+      "pair_verify_failed": "Der Scooter hat die Kopplung bestätigt. Die erneute Bluetooth-Verbindung zur Prüfung ist fehlgeschlagen. Prüfe Reichweite und freie Verbindungen am Proxy.",
+      "pair_no_reading": "Die Anmeldung war erfolgreich, aber die Prüfung von Seriennummer und Messwert ist fehlgeschlagen. Prüfe das Modell und die Bluetooth-Verbindung."
+    },
+    "progress": {
+      "press_button": "**Scooter · {suffix}** — Home Assistant verbindet sich. Drücke die Taste **einmal**, sobald das Display dich dazu auffordert. Lass den Scooter eingeschaltet und das Fenster offen. Die Bestätigung kann bis zu 60 Sekunden dauern.",
+      "verify": "**Scooter · {suffix}** — Kopplung bestätigt. Home Assistant verbindet sich erneut und prüft einen Messwert. Du musst die Taste nicht noch einmal drücken.",
+      "verify_missing": "**Scooter · {suffix}** — Keine Bestätigung empfangen. Home Assistant prüft jetzt, ob der Scooter das neue Passwort trotzdem gespeichert hat. Lass ihn eingeschaltet und drücke die Taste nicht erneut."
+    },
+    "abort": {
+      "reconnect_successful": "Scooter neu verbunden. Der neue BLE-Schlüssel ist gespeichert."
     }
   },
   "selector": {

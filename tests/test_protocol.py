@@ -114,6 +114,21 @@ def test_translations_and_metadata():
         assert set(content["sensor"]) == set(keys)
         assert set(content["binary_sensor"]) == set(FLAGS)
         assert set(content["button"]) == {"refresh"}
+        # Home Assistant looks up the shared pairing texts separately for the options dialog.
+        config, options = translation["config"], translation["options"]
+        menu = options["step"]["init"]
+        assert set(menu["menu_options"]) == set(menu["menu_option_descriptions"])
+        assert set(menu["menu_options"]) == {"settings", "reconnect"}
+        assert options["step"]["pair_again"] == config["step"]["pair_again"]
+        assert options["progress"].items() <= config["progress"].items()
+        assert set(config["progress"]) - set(options["progress"]) == {"check_key"}
+        assert options["error"].items() <= config["error"].items()
+        assert set(config["error"]) - set(options["error"]) == {
+            "bad_key",
+            "key_rejected",
+            "key_not_set",
+            "key_failed",
+        }
     assert (ROOT / "strings.json").read_bytes() == (ROOT / "translations/en.json").read_bytes()
     manifest = json.loads((ROOT / "manifest.json").read_text())
     assert manifest["domain"] == ROOT.name == "ha_ninebot_x3"
@@ -121,7 +136,7 @@ def test_translations_and_metadata():
     hacs = json.loads((ROOT.parents[1] / "hacs.json").read_text())
     assert manifest["name"] == hacs["name"] == "ha-ninebot-x3"
     # Keep this version until the maintainer requests a version change.
-    assert manifest["version"] == "1.0.4"
+    assert manifest["version"] == "1.0.5"
     assert {item["local_name"] for item in manifest["bluetooth"] if "local_name" in item} == {
         p + "*" for p in PREFIXES
     }

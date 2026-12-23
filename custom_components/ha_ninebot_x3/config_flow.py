@@ -8,7 +8,7 @@ import probatio as vol
 from bleak.exc import BleakError
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigFlow, OptionsFlowWithReload
-from homeassistant.const import CONF_ADDRESS, CONF_PASSWORD
+from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
@@ -199,18 +199,11 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(self, user_input=None):
         return await self._guide_entry("reconfigure", self._get_reconfigure_entry())
 
-    async def _guide_entry(self, step, entry):
-        return await self._guide(
-            step, entry, entry.unique_id, entry.data[CONF_ADDRESS], entry_model(entry)
-        )
+    @property
+    def _flows(self):
+        return self.hass.config_entries.flow
 
-    def _finish_credentials(self, step, entry, name, address, key, selected, generation):
-        data = {
-            CONF_ADDRESS: address,
-            CONF_PASSWORD: key.hex(),
-            "profile": selected.key,
-            "generation": generation,
-        }
+    def _finish_credentials(self, step, entry, name, data):
         if entry:
             return self.async_update_reload_and_abort(
                 entry,
@@ -219,12 +212,30 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
             )
         self._abort_if_unique_id_configured()
         return self.async_create_entry(
-            title=f"{selected.label} · {name[-4:]}", data=data, options=self._setup_options
+            title=f"{self._model.label} · {name[-4:]}", data=data, options=self._setup_options
         )
 
 
-class X3Options(OptionsFlowWithReload):
+class X3Options(PairingFlow, OptionsFlowWithReload):
     async def async_step_init(self, user_input=None):
+        return self.async_show_menu(step_id="init", menu_options=["settings", "reconnect"])
+
+    async def async_step_reconnect(self, user_input=None):
+        """Pair this scooter again. The guide asks for consent before setting a new key."""
+        return await self._guide_entry("reconnect", self.config_entry)
+
+    @property
+    def _flows(self):
+        return self.hass.config_entries.options
+
+    def _finish_credentials(self, step, entry, name, data):
+        """Replace only the credentials. Finishing with an abort keeps the options."""
+        manager = self.hass.config_entries
+        manager.async_update_entry(entry, data={**entry.data, **data})
+        manager.async_schedule_reload(entry.entry_id)
+        return self.async_abort(reason="reconnect_successful")
+
+    async def async_step_settings(self, user_input=None):
         options = polling_options(self.config_entry.options)
         errors = {}
         if user_input is not None:
@@ -249,4 +260,6 @@ class X3Options(OptionsFlowWithReload):
             schema.pop("second_battery")
         if model.key == "e3":
             schema.pop("charge_sign")
-        return self.async_show_form(step_id="init", data_schema=vol.Schema(schema), errors=errors)
+        return self.async_show_form(
+            step_id="settings", data_schema=vol.Schema(schema), errors=errors
+        )

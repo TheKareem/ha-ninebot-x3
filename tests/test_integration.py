@@ -290,6 +290,11 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         assert duplicate["reason"] == "already_configured"
         options = await cfg.options.async_init(entry.entry_id)
         assert options["step_id"] == "init"
+        assert options["menu_options"] == ["settings", "reconnect"]
+        options = await cfg.options.async_configure(
+            options["flow_id"], {"next_step_id": "settings"}
+        )
+        assert options["step_id"] == "settings"
         assert options["data_schema"]({})["active_seconds"] == 15
         invalid = await cfg.options.async_configure(options["flow_id"], {"active_seconds": 15.5})
         assert invalid["errors"] == {"active_seconds": "whole_seconds"}
@@ -574,6 +579,91 @@ async def test_failed_pairing_never_saves(tmp_path, monkeypatch, caplog, mode, l
             )
         if login == "drop":
             assert "link_loss=login_auth@" in summary(caplog)
+        assert_private(caplog, scooter)
+
+
+async def reconnect_guide(hass, entry):
+    """Press the reconnect button in the options dialog."""
+    options = hass.config_entries.options
+    menu = await options.async_init(entry.entry_id)
+    guide = await options.async_configure(menu["flow_id"], {"next_step_id": "reconnect"})
+    assert guide["step_id"] == "pair_again"
+    assert guide["data_schema"]({}) == {"confirm": False}
+    return guide["flow_id"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["confirm", "lost_ack"])
+async def test_reconnect_button_sets_a_new_key(tmp_path, monkeypatch, caplog, mode):
+    caplog.set_level(logging.DEBUG, logger="custom_components.ha_ninebot_x3")
+    scooter = simulated_scooter()
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        entry = (await attempt(hass, flow_id))["result"]
+        await hass.async_block_till_done()
+        options = hass.config_entries.options
+        hass.config_entries.async_update_entry(entry, options={"parked_seconds": 45})
+        # Home Assistant may already be asking for a new login.
+        entry.async_start_reauth(hass)
+        await hass.async_block_till_done()
+        assert len(hass.config_entries.flow.async_progress()) == 1
+        before, coord, links = dict(entry.data), entry.runtime_data, len(scooter.links)
+        scooter.on_password = mode
+        fid = await reconnect_guide(hass, entry)
+        refused = await options.async_configure(fid, {"confirm": False})
+        assert refused["errors"] == {"confirm": "consent_required"}
+        assert len(scooter.links) == links and len(scooter.offered) == 1
+        running = await options.async_configure(fid, {"confirm": True})
+        assert running["progress_action"] == "press_button"
+        await hass.async_block_till_done()
+        done = await options.async_configure(fid)
+        assert (done["type"], done["reason"]) == ("abort", "reconnect_successful")
+        await hass.async_block_till_done()
+        assert len(scooter.offered) == 2
+        assert entry.data == before | {"password": scooter.offered[1].hex()}
+        assert entry.data["password"] != before["password"]
+        assert dict(entry.options) == {"parked_seconds": 45}
+        # The reloaded entry reads with the new key, and the old login request is gone.
+        assert entry.runtime_data is not coord
+        assert entry.runtime_data.data["status"] == "ok"
+        assert not hass.config_entries.flow.async_progress()
+        assert await pairing.pending_key(hass, SERIAL) is None
+        assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+async def test_failed_reconnect_keeps_the_entry_and_can_be_repeated(tmp_path, monkeypatch, caplog):
+    scooter = simulated_scooter()
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        entry = (await attempt(hass, flow_id))["result"]
+        await hass.async_block_till_done()
+        options, before = hass.config_entries.options, dict(entry.data)
+        scooter.on_password = "reject"
+        fid = await reconnect_guide(hass, entry)
+        await options.async_configure(fid, {"confirm": True})
+        await hass.async_block_till_done()
+        failed = await options.async_configure(fid)
+        assert failed["step_id"] == "pair_again" and failed["errors"] == {"base": "pair_rejected"}
+        assert dict(entry.data) == before
+        # Closing the dialog while the scooter waits for its button frees the connection.
+        scooter.on_password = "pending"
+        scooter.asked.clear()
+        monkeypatch.setattr(pairing, "CONFIRM_SECONDS", 30)
+        await options.async_configure(fid, {"confirm": True})
+        await asyncio.wait_for(scooter.asked.wait(), 5)
+        assert entry.runtime_data.pairing_guard().locked()
+        options.async_abort(fid)
+        await hass.async_block_till_done()
+        assert not any(link.is_connected for link in scooter.links)
+        assert not entry.runtime_data.pairing_guard().locked()
+        assert dict(entry.data) == before
+        scooter.on_password = "confirm"
+        fid = await reconnect_guide(hass, entry)
+        await options.async_configure(fid, {"confirm": True})
+        await hass.async_block_till_done()
+        assert (await options.async_configure(fid))["reason"] == "reconnect_successful"
+        await hass.async_block_till_done()
+        assert len(set(scooter.offered)) == len(scooter.offered) == 4
+        assert entry.data["password"] == scooter.offered[-1].hex()
         assert_private(caplog, scooter)
 
 
