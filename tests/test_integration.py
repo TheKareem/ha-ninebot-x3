@@ -99,9 +99,6 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
     monkeypatch.setattr(bluetooth, "async_discovered_service_info", sightings)
     try:
         cfg = hass.config_entries
-        blocked = SimpleNamespace(**(vars(info) | {"connectable": False}))
-        reject = await cfg.flow.async_init(DOMAIN, context={"source": "bluetooth"}, data=blocked)
-        assert reject["reason"] == "not_supported"
         manual = await cfg.flow.async_init(DOMAIN, context={"source": "user"})
         assert manual["type"] == "menu" and manual["step_id"] == "empty"
         assert manual["menu_options"] == ["rescan"]
@@ -153,7 +150,7 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         paths.assert_called_with(hass, ADDRESS, connectable=False)
         cfg.flow.async_abort(joined["flow_id"])
         paths.return_value = []
-        sightings.side_effect = lambda h, connectable: [] if connectable else [blocked]
+        sightings.side_effect = lambda h, connectable: [] if connectable else [unnamed]
         empty = await cfg.flow.async_init(DOMAIN, context={"source": "user"})
         assert empty["description_placeholders"] == {
             "scanners": "2",

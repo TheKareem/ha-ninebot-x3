@@ -26,14 +26,14 @@
       },
       "empty": {
         "title": "Kein neuer Scooter gefunden",
-        "description": "Verbindungsfähige Adapter und Proxys {scanners} · BLE-Geräte im Speicher {devices} · mögliche Treffer ohne Namen oder Verbindungsweg {incomplete}. Schalte den Scooter ein, trenne andere Apps und suche in der Nähe des Adapters erneut. Bereits eingerichtete Scooter sind ausgeblendet.",
+        "description": "Verbindungsfähige Adapter und Proxys {scanners} · BLE-Geräte im Speicher {devices} · mögliche Treffer ohne Namen {incomplete}. Schalte den Scooter ein, trenne andere Apps und suche in der Nähe des Adapters erneut. Bereits eingerichtete Scooter sind ausgeblendet.",
         "menu_options": {
           "rescan": "Erneut suchen"
         }
       },
       "scan_failed": {
         "title": "Bluetooth-Suche unterbrochen",
-        "description": "Verbindungsfähige Adapter und Proxys {scanners} · BLE-Geräte im Speicher {devices} · mögliche Treffer ohne Namen oder Verbindungsweg {incomplete}. Schalte den Scooter ein, trenne andere Apps und suche in der Nähe des Adapters erneut. Bereits eingerichtete Scooter sind ausgeblendet.",
+        "description": "Verbindungsfähige Adapter und Proxys {scanners} · BLE-Geräte im Speicher {devices} · mögliche Treffer ohne Namen {incomplete}. Schalte den Scooter ein, trenne andere Apps und suche in der Nähe des Adapters erneut. Bereits eingerichtete Scooter sind ausgeblendet.",
         "menu_options": {
           "rescan": "Erneut suchen"
         }
@@ -76,6 +76,7 @@
     "error": {
       "busy": "Der Scooter ist belegt. Trenne die anderen Bluetooth-Apps.",
       "unavailable": "Kein erreichbarer aktiver Adapter oder Proxy.",
+      "listen_only": "Der Scooter ist in Reichweite eines Shelly oder eines anderen Proxys, der nur mithören kann. Zum Koppeln und Abfragen braucht es einen Bluetooth-Adapter oder einen aktiven ESPHome-Proxy in der Nähe des Scooters. Sorge dafür, dass einer in Reichweite ist, und versuche es erneut.",
       "consent_required": "Bestätige die neue Kopplung, um fortzufahren.",
       "pair_reconnect_protocol": "Home Assistant hat keine Kopplungsbestätigung empfangen. Die neue Verbindung kam zustande, aber die Antwort des Scooters bei der Anmeldung war unerwartet oder ungültig. Ob das neue Passwort gespeichert wurde, ist unbekannt. Der Protokolleintrag „Pairing attempt“ nennt den fehlgeschlagenen Schritt.",
       "pair_reconnect_rejected": "Home Assistant hat keine Kopplungsbestätigung empfangen, und der Scooter hat das neue Passwort beim Wiederverbinden abgelehnt. Trenne andere Bluetooth-Apps und starte eine neue Kopplung.",
@@ -97,7 +98,7 @@
     },
     "abort": {
       "already_configured": "Dieser Scooter ist bereits eingerichtet.",
-      "not_supported": "Kein verbindungsfähiger Ninebot X3 erkannt.",
+      "not_supported": "Kein Ninebot X3 erkannt.",
       "reauth_successful": "Anmeldung erfolgreich.",
       "reconfigure_successful": "Zugang aktualisiert.",
       "already_in_progress": "Die Einrichtung läuft bereits."
@@ -144,6 +145,7 @@
     "error": {
       "busy": "Der Scooter ist belegt. Trenne die anderen Bluetooth-Apps.",
       "unavailable": "Kein erreichbarer aktiver Adapter oder Proxy.",
+      "listen_only": "Der Scooter ist in Reichweite eines Shelly oder eines anderen Proxys, der nur mithören kann. Zum Koppeln und Abfragen braucht es einen Bluetooth-Adapter oder einen aktiven ESPHome-Proxy in der Nähe des Scooters. Sorge dafür, dass einer in Reichweite ist, und versuche es erneut.",
       "consent_required": "Bestätige die neue Kopplung, um fortzufahren.",
       "pair_reconnect_protocol": "Home Assistant hat keine Kopplungsbestätigung empfangen. Die neue Verbindung kam zustande, aber die Antwort des Scooters bei der Anmeldung war unerwartet oder ungültig. Ob das neue Passwort gespeichert wurde, ist unbekannt. Der Protokolleintrag „Pairing attempt“ nennt den fehlgeschlagenen Schritt.",
       "pair_reconnect_rejected": "Home Assistant hat keine Kopplungsbestätigung empfangen, und der Scooter hat das neue Passwort beim Wiederverbinden abgelehnt. Trenne andere Bluetooth-Apps und starte eine neue Kopplung.",
@@ -526,6 +528,7 @@
           "waiting": "Warten auf Bluetooth",
           "ok": "Abfrage erfolgreich",
           "offline": "Außer Reichweite",
+          "listen_only": "Gesehen, keine Verbindung möglich",
           "busy": "Verbindung belegt",
           "failed": "Abfrage fehlgeschlagen",
           "stale": "Messwerte veraltet",

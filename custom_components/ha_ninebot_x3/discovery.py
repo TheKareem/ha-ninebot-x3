@@ -51,6 +51,14 @@ def inspect_advertisements(info, other=()):
     return Sighting(max(known, key=len, default=None), vendor, uart, prefix)
 
 
+def route_problem(hass, address):
+    """Name why HA can't connect right now. Shelly devices only pass on advertisements."""
+    if bluetooth.async_ble_device_from_address(hass, address, connectable=True):
+        return None
+    heard = bluetooth.async_last_service_info(hass, address, connectable=False)
+    return "listen_only" if heard else "unavailable"
+
+
 def sighting(hass, info):
     result = inspect_advertisements(info)
     if result.name and len(result.name) == 14 and identify(result.name):

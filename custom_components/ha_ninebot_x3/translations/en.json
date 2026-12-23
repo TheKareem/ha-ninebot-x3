@@ -26,14 +26,14 @@
       },
       "empty": {
         "title": "No new scooter found",
-        "description": "Connectable adapters and proxies {scanners} · cached BLE devices {devices} · possible matches without a name or connection path {incomplete}. Turn the scooter on, disconnect other apps and search again near the adapter. Configured scooters are hidden.",
+        "description": "Connectable adapters and proxies {scanners} · cached BLE devices {devices} · possible matches without a name {incomplete}. Turn the scooter on, disconnect other apps and search again near the adapter. Configured scooters are hidden.",
         "menu_options": {
           "rescan": "Search again"
         }
       },
       "scan_failed": {
         "title": "Bluetooth scan interrupted",
-        "description": "Connectable adapters and proxies {scanners} · cached BLE devices {devices} · possible matches without a name or connection path {incomplete}. Turn the scooter on, disconnect other apps and search again near the adapter. Configured scooters are hidden.",
+        "description": "Connectable adapters and proxies {scanners} · cached BLE devices {devices} · possible matches without a name {incomplete}. Turn the scooter on, disconnect other apps and search again near the adapter. Configured scooters are hidden.",
         "menu_options": {
           "rescan": "Search again"
         }
@@ -76,6 +76,7 @@
     "error": {
       "busy": "Scooter busy. Disconnect other Bluetooth apps.",
       "unavailable": "No active adapter or proxy in range.",
+      "listen_only": "The scooter is in range of a Shelly or another proxy that can only listen. Pairing and readings need a Bluetooth adapter or an active ESPHome proxy near the scooter. Bring one within range and try again.",
       "consent_required": "Confirm new pairing to continue.",
       "pair_reconnect_protocol": "Home Assistant received no pairing confirmation. It reconnected, but the scooter's login reply was unexpected or failed validation. Whether the new password was stored is unknown. The log entry \"Pairing attempt\" names the failed step.",
       "pair_reconnect_rejected": "Home Assistant received no pairing confirmation, and the scooter rejected the new password on reconnect. Disconnect other Bluetooth apps and start a new pairing attempt.",
@@ -97,7 +98,7 @@
     },
     "abort": {
       "already_configured": "Scooter already configured.",
-      "not_supported": "No connectable Ninebot X3 detected.",
+      "not_supported": "No Ninebot X3 detected.",
       "reauth_successful": "Authentication successful.",
       "reconfigure_successful": "Credentials updated.",
       "already_in_progress": "Setup already in progress."
@@ -144,6 +145,7 @@
     "error": {
       "busy": "Scooter busy. Disconnect other Bluetooth apps.",
       "unavailable": "No active adapter or proxy in range.",
+      "listen_only": "The scooter is in range of a Shelly or another proxy that can only listen. Pairing and readings need a Bluetooth adapter or an active ESPHome proxy near the scooter. Bring one within range and try again.",
       "consent_required": "Confirm new pairing to continue.",
       "pair_reconnect_protocol": "Home Assistant received no pairing confirmation. It reconnected, but the scooter's login reply was unexpected or failed validation. Whether the new password was stored is unknown. The log entry \"Pairing attempt\" names the failed step.",
       "pair_reconnect_rejected": "Home Assistant received no pairing confirmation, and the scooter rejected the new password on reconnect. Disconnect other Bluetooth apps and start a new pairing attempt.",
@@ -526,6 +528,7 @@
           "waiting": "Waiting for Bluetooth",
           "ok": "Poll succeeded",
           "offline": "Out of range",
+          "listen_only": "Seen, no connection path",
           "busy": "Connection busy",
           "failed": "Poll failed",
           "stale": "Stale readings",

@@ -98,7 +98,7 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
             bluetooth.async_register_callback(
                 self.hass,
                 self._arrived,
-                bluetooth.BluetoothCallbackMatcher(address=self.address, connectable=True),
+                bluetooth.BluetoothCallbackMatcher(address=self.address, connectable=False),
                 bluetooth.BluetoothScanningMode.PASSIVE,
                 replay=bluetooth.BluetoothCallbackReplay.DISABLED,
             )
@@ -109,7 +109,9 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
 
     @callback
     def _arrived(self, info, change):
-        if self._absent and not self._blocked and not self._lock.locked():
+        # A listening proxy only changes the presence. Wait for a connection path after that.
+        news = info.connectable or self._state != "listen_only"
+        if self._absent and news and not self._blocked and not self._lock.locked():
             self.config_entry.async_create_background_task(
                 self.hass, self.async_request_refresh(), "Ninebot X3 arrival"
             )
@@ -166,22 +168,24 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
     async def _cycle(self):
         now = monotonic()
         forced, self._force = self._force, False
-        info = bluetooth.async_last_service_info(self.hass, self.address, connectable=True)
+        path = bluetooth.async_last_service_info(self.hass, self.address, connectable=True)
+        # Shelly devices hear the scooter but cannot connect to it.
+        info = path or bluetooth.async_last_service_info(self.hass, self.address, connectable=False)
         if self._blocked:
             return self._last_known(info)
         device = (
             bluetooth.async_ble_device_from_address(self.hass, self.address, connectable=True)
-            if info
+            if path
             else None
         )
         if device is None:
-            if self._state != "offline" and self._last_success:
+            if info is None and self._state != "offline" and self._last_success:
                 # Also keep the time of the last sighting, which is newer than the last poll.
                 await self._save()
             self._absent = True
-            self._state = "offline"
+            self._state = "listen_only" if info else "offline"
             self.update_interval = timedelta(seconds=30)
-            return self._last_known(None)
+            return self._last_known(info)
         arrived, self._absent = self._absent, False
         if not forced and not arrived and now < self._due:
             # HA aligns coordinator ticks to a second boundary. A slightly early

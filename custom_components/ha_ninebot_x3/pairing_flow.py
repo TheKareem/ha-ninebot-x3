@@ -14,6 +14,7 @@ from homeassistant.helpers import selector
 
 from . import pairing, protocol
 from .const import DOMAIN
+from .discovery import route_problem
 from .pairing_log import PairingTrace, fault
 from .polling import interval_errors, intervals, polling_fields, polling_options
 from .profiles import entry_model
@@ -255,7 +256,7 @@ class PairingFlow:
         trace.step("initial_route")
         device = bluetooth.async_ble_device_from_address(self.hass, self._address, connectable=True)
         if device is None:
-            return "unavailable"
+            return route_problem(self.hass, self._address) or "unavailable"
         if self._pair_action == "check_key":
             # A normal login never sends SET_PWD, so the scooter keeps its password.
             trace.step("check_key")
@@ -285,7 +286,7 @@ class PairingFlow:
             if device is not None:
                 break
         else:
-            return "unavailable"
+            return route_problem(self.hass, self._address) or "unavailable"
         # No password write here, including when the final notification was lost.
         trace.step("reconnect_login")
         await protocol.validate(

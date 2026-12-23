@@ -25,7 +25,16 @@ CLASSES = {
     "dBm": DC.SIGNAL_STRENGTH,
 }
 CUMULATIVE = {"rMileage", "rRuntime", "rRideTime", "rBmsCycleCountLT", "rBmsDeepDischargeCountLT"}
-STATUS = ["waiting", "ok", "offline", "busy", "failed", "stale", "invalid_auth"]
+STATUS = [
+    "waiting",
+    "ok",
+    "offline",
+    "listen_only",
+    "busy",
+    "failed",
+    "stale",
+    "invalid_auth",
+]
 
 
 def describe(

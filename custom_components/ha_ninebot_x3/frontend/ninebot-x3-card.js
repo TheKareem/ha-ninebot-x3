@@ -361,7 +361,9 @@ class NinebotX3Card extends HTMLElement {
     const connected = state("in_range")?.state === "on";
     const rssi = available(state("rssi")) ? Number(state("rssi").state) : null;
     const bars = !connected ? 0 : rssi === null || rssi >= -65 ? 3 : rssi >= -80 ? 2 : 1;
-    const problem = connected && ["busy", "failed", "invalid_auth"].includes(state("status")?.state);
+    const problem =
+      connected &&
+      ["listen_only", "busy", "failed", "invalid_auth"].includes(state("status")?.state);
     const parts = [!connected ? t.disconnected : problem ? show("status") : t.connected];
     if ((!connected || problem) && available(state("last_success"))) {
       const age = relativeTime(new Date(state("last_success").state), lang);

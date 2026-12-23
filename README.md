@@ -12,7 +12,7 @@ Home Assistant integration for **third-generation Segway and Ninebot scooters**.
 - **Last readings stay visible** while the scooter is disconnected, even after a restart. Momentary values such as speed and current become unavailable.
 - **Adjustable polling intervals** for each scooter and a button to refresh right away
 - **Dashboard card** with a picture of your scooter
-- **Longer range** with ESPHome Bluetooth proxies
+- **Longer range** with ESPHome Bluetooth proxies. Shelly devices can also find the scooter and show whether it is in range.
 
 The available values depend on the model. See the [full entity list](ENTITAETEN.md) (in German).
 
@@ -81,6 +81,12 @@ bluetooth_proxy:
   cache_services: true
   connection_slots: 3
 ```
+
+## Shelly devices
+
+Mains-powered Shelly devices from generation 2 on, with firmware 1.5.1 or later, can discover the scooter and report its presence and signal strength. Open the Shelly under **Settings → Devices & services → Shelly → Configure** and set the Bluetooth scanner mode to **Auto** or **Active**.
+
+A Shelly only listens. Pairing and readings still need a Bluetooth adapter or an active ESPHome proxy near the scooter. Without one, the connection status shows **Seen, no connection path**.
 
 ## Help
 

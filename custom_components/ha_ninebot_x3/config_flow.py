@@ -13,7 +13,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import DOMAIN
-from .discovery import sighting
+from .discovery import route_problem, sighting
 from .pairing_flow import PairingFlow, key_field
 from .polling import interval_errors, intervals, polling_fields, polling_options
 from .profiles import MODELS, entry_model, identify
@@ -36,8 +36,6 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
         return X3Options()
 
     async def async_step_bluetooth(self, discovery_info):
-        if not discovery_info.connectable:
-            return self.async_abort(reason="not_supported")
         seen = sighting(self.hass, discovery_info)
         name = seen.name
         # HA reports the device again once a scan response delivers the missing name.
@@ -49,7 +47,7 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
 
     async def async_step_discovered(self, user_input=None):
         """A discovered scooter skips the list, so ask for an existing key here."""
-        errors = self._read_key(user_input) if user_input is not None else {}
+        errors = self._check_selection(user_input) if user_input is not None else {}
         if user_input is not None and not errors:
             return await self.async_step_model()
         return self.async_show_form(
@@ -58,6 +56,13 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
             description_placeholders={"name": label(self._name), "address": self._address},
             errors=errors,
         )
+
+    def _check_selection(self, user_input):
+        """Stop before the pairing guide if only listening proxies hear the scooter."""
+        errors = self._read_key(user_input)
+        if not errors and route_problem(self.hass, self._address) == "listen_only":
+            errors["base"] = "listen_only"
+        return errors
 
     async def _claim(self, name, address, *, manual=False):
         self._name = name
@@ -69,11 +74,11 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
         return {e.data.get(CONF_ADDRESS) for e in self._async_current_entries(include_ignore=False)}
 
     def _available(self):
-        """Only scooters with a complete name can be paired."""
+        """Only scooters with a complete name can be paired. Any scanner may report them."""
         configured = self._async_current_ids(include_ignore=False)
         occupied = self._occupied()
         found = {}
-        for info in bluetooth.async_discovered_service_info(self.hass, connectable=True):
+        for info in bluetooth.async_discovered_service_info(self.hass, connectable=False):
             if info.address in occupied:
                 continue
             name = sighting(self.hass, info).name
@@ -82,9 +87,6 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
         return found
 
     def _search_menu(self, step):
-        paths = {
-            i.address for i in bluetooth.async_discovered_service_info(self.hass, connectable=True)
-        }
         all_seen = list(bluetooth.async_discovered_service_info(self.hass, connectable=False))
         occupied = self._occupied()
         incomplete = 0
@@ -92,7 +94,7 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
             if info.address in occupied:
                 continue
             seen = sighting(self.hass, info)
-            if seen.hint and (info.address not in paths or not seen.name):
+            if seen.hint and not seen.name:
                 incomplete += 1
         return self.async_show_menu(
             step_id=step,
@@ -125,11 +127,13 @@ class X3Flow(PairingFlow, ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input=None):
         if user_input is not None:
             address = user_input[CONF_ADDRESS]
-            errors = self._read_key(user_input)
+            self._read_key(user_input)
             if address == RESCAN:
                 return await self.async_step_rescan()
             if address not in self._devices:
                 return await self._show_devices(self._available())
+            self._address = address
+            errors = self._check_selection(user_input)
             if errors:
                 return await self._show_devices(self._devices, address, errors)
             await self._claim(self._devices[address], address, manual=True)
