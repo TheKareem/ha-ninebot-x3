@@ -711,5 +711,10 @@
         "name": "Alle Messwerte aktualisieren"
       }
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "Scooter nicht verbunden"
+    }
   }
 }
