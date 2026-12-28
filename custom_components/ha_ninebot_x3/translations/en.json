@@ -711,5 +711,10 @@
         "name": "Refresh all readings"
       }
     }
+  },
+  "exceptions": {
+    "not_connected": {
+      "message": "Scooter not connected"
+    }
   }
 }

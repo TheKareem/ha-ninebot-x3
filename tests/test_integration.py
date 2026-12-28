@@ -19,6 +19,7 @@ from homeassistant import bootstrap, config_entries, loader
 from homeassistant.components import bluetooth
 from homeassistant.components.sensor import async_rounded_state
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from scootscoot import client as library
 from scootscoot.framing import CMD_AUTH, CMD_PRE_COMM, CMD_SET_PWD
@@ -281,8 +282,15 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         # Out of range: the last readings stay, momentary ones do not.
         assert hass.states.get(lookup["bms1_rbmssoc"]).state == "95"
         assert hass.states.get(lookup["fault"]).state == "off"
-        for key in ("vcu_rspeed", "bms1_rbmscur", "bms1_power", "rssi", "refresh"):
+        for key in ("vcu_rspeed", "bms1_rbmscur", "bms1_power", "rssi"):
             assert hass.states.get(lookup[key]).state == "unavailable"
+        # The refresh button stays pressable and says why nothing was read.
+        assert hass.states.get(lookup["refresh"]).state != "unavailable"
+        press = ("button", "press", {"entity_id": lookup["refresh"]})
+        with pytest.raises(HomeAssistantError) as refused:
+            await hass.services.async_call(*press, blocking=True)
+        assert refused.value.translation_domain == DOMAIN
+        assert refused.value.translation_key == "not_connected"
         assert hass.states.get(lookup["last_poll_ok"]).state == "off"
         assert hass.states.get(lookup["in_range"]).state == "off"
         latest.return_value = info
