@@ -1,6 +1,7 @@
 /** Dashboard card for ha-ninebot-x3. Plain JavaScript, served by the integration itself. */
 
 const CARD = "ninebot-x3-card";
+const EDITOR = `${CARD}-editor`;
 const PLATFORM = "ha_ninebot_x3";
 const STORAGE = `${CARD}-device`;
 const DEFAULT_VALUES = 4;
@@ -16,7 +17,8 @@ const DRAWINGS = {
   "Segway ZT3 Pro": "zt3_pro.svg",
 };
 
-// Shown below the scooter in this order, as far as the scooter provides them, with their decimals.
+// Shown below the scooter in this order until values are chosen in the settings, as far as the
+// scooter provides them. The numbers are their decimals.
 const VALUES = {
   vcu_rleftmileage: 0,
   vcu_rmileage: 0,
@@ -44,7 +46,8 @@ const TEXTS = {
     fault: "Fault",
     device: "Scooter",
     device_help: "Leave empty to choose on the card. A single scooter is selected automatically.",
-    values: "Number of values below the scooter",
+    values: "Values below the scooter",
+    values_help: "The card shows exactly these values in this order. Drag a value to move it.",
   },
   de: {
     choose: "Scooter auswählen",
@@ -58,12 +61,15 @@ const TEXTS = {
     device: "Scooter",
     device_help:
       "Leer lassen, um auf der Karte auszuwählen. Ein einzelner Scooter wird automatisch angezeigt.",
-    values: "Anzahl der Werte unter dem Scooter",
+    values: "Werte unter dem Scooter",
+    values_help:
+      "Die Karte zeigt genau diese Werte in dieser Reihenfolge. Zum Verschieben einen Wert ziehen.",
   },
 };
 
 const language = (hass) => hass?.locale?.language ?? document.documentElement.lang ?? "en";
 const texts = (lang) => TEXTS[lang.startsWith("de") ? "de" : "en"];
+const count = (values) => (Array.isArray(values) ? values.length : values);
 const available = (state) => state && !["unavailable", "unknown"].includes(state.state);
 
 const STYLE = `
@@ -124,7 +130,7 @@ const STYLE = `
     gap: 14px 16px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--divider-color); }
   .values button { min-width: 0; }
   .values b { display: block; font-size: 16px; font-weight: 500; line-height: 22px;
-    font-variant-numeric: tabular-nums; }
+    font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .values small { display: block; font-size: 12px; line-height: 16px;
     color: var(--secondary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -205,11 +211,38 @@ function relativeTime(date, lang) {
   );
 }
 
+/** The integration's scooters by device ID, each with its entity IDs by translation key. */
+function findScooters(hass) {
+  // Translation keys identify the readings independently of language and entity IDs.
+  const scooters = new Map();
+  for (const entity of Object.values(hass.entities)) {
+    if (entity.platform !== PLATFORM || !entity.device_id) continue;
+    const device = hass.devices[entity.device_id];
+    if (!device) continue;
+    if (!scooters.has(device.id)) {
+      scooters.set(device.id, { device, name: device.name_by_user || device.name, entities: {} });
+    }
+    scooters.get(device.id).entities[entity.translation_key] = entity.entity_id;
+  }
+  return scooters;
+}
+
+/** The chosen readings, or as many of the usual ones as a number asks for. */
+function chosenKeys(values, entities) {
+  return Array.isArray(values)
+    ? [...new Set(values)]
+    : Object.keys(VALUES)
+        .filter((key) => entities[key])
+        .slice(0, values);
+}
+
 /** Fewer decimals than on the entity page, in the unit chosen in Home Assistant. */
 function reading(state, decimals, lang) {
   let value = Number(state.state);
   let unit = state.attributes.unit_of_measurement ?? "";
-  if (unit === "s") [value, unit] = [value / 3600, "h"];
+  if (unit === "s") {
+    [value, unit, decimals] = value < 3600 ? [value / 60, "min", 0] : [value / 3600, "h", 1];
+  }
   const number = new Intl.NumberFormat(lang, {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
@@ -222,26 +255,14 @@ class NinebotX3Card extends HTMLElement {
     return { values: DEFAULT_VALUES };
   }
 
-  static getConfigForm() {
-    const t = texts(language(document.querySelector("home-assistant")?.hass));
-    return {
-      schema: [
-        { name: "device", selector: { device: { filter: { integration: PLATFORM } } } },
-        {
-          name: "values",
-          default: DEFAULT_VALUES,
-          selector: { number: { min: 0, max: Object.keys(VALUES).length, step: 1, mode: "slider" } },
-        },
-      ],
-      computeLabel: ({ name }) => t[name],
-      computeHelper: ({ name }) => (name === "device" ? t.device_help : undefined),
-    };
+  static getConfigElement() {
+    return document.createElement(EDITOR);
   }
 
   setConfig(config) {
     const values = config.values ?? DEFAULT_VALUES;
-    if (!Number.isInteger(values) || values < 0) {
-      throw new Error("values must be a whole number of 0 or more");
+    if (!Array.isArray(values) && !(Number.isInteger(values) && values >= 0)) {
+      throw new Error("values must be a list of values or a whole number of 0 or more");
     }
     this._config = { ...config, values };
     this._layout = null;
@@ -263,7 +284,7 @@ class NinebotX3Card extends HTMLElement {
   }
 
   getCardSize() {
-    return 7 + Math.ceil(this._config.values / 2);
+    return 7 + Math.ceil(count(this._config.values) / 2);
   }
 
   getGridOptions() {
@@ -272,17 +293,7 @@ class NinebotX3Card extends HTMLElement {
 
   _update() {
     const hass = this._hass;
-    // Translation keys identify the readings independently of language and entity IDs.
-    const scooters = new Map();
-    for (const entity of Object.values(hass.entities)) {
-      if (entity.platform !== PLATFORM || !entity.device_id) continue;
-      const device = hass.devices[entity.device_id];
-      if (!device) continue;
-      if (!scooters.has(device.id)) {
-        scooters.set(device.id, { device, name: device.name_by_user || device.name, entities: {} });
-      }
-      scooters.get(device.id).entities[entity.translation_key] = entity.entity_id;
-    }
+    const scooters = findScooters(hass);
     // A scooter from the settings that no longer exists is treated as not set.
     const fixed = scooters.has(this._config.device);
     const id = fixed
@@ -343,7 +354,8 @@ class NinebotX3Card extends HTMLElement {
     this._link(find(".controller button"), entities.vcu_rbodytemp);
     this._link(find(".motor button"), entities.shfw_motor_temperature);
     const list = find(".values");
-    for (const key of Object.keys(VALUES).filter((k) => entities[k]).slice(0, this._config.values)) {
+    for (const key of chosenKeys(this._config.values, entities)) {
+      if (!entities[key]) continue;
       const button = document.createElement("button");
       button.dataset.key = key;
       button.append(document.createElement("b"), document.createElement("small"));
@@ -415,13 +427,89 @@ class NinebotX3Card extends HTMLElement {
       const color = percent > 50 ? "success" : percent > 20 ? "warning" : "error";
       find(".bar i").style.cssText = `width:${percent}%;background:var(--${color}-color)`;
     }
+    const text = (key) => {
+      if (!available(state(key))) return "–";
+      const { device_class: kind, unit_of_measurement: unit } = state(key).attributes;
+      if (key in VALUES || unit === "s") return measure(key, VALUES[key]);
+      return kind === "timestamp" ? relativeTime(new Date(state(key).state), lang) : show(key);
+    };
     for (const button of root.querySelectorAll(".values button")) {
-      button.firstChild.textContent = measure(button.dataset.key, VALUES[button.dataset.key]) ?? "–";
+      button.firstChild.textContent = text(button.dataset.key);
     }
   }
 }
 
+class NinebotX3CardEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = config;
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+
+  _render() {
+    const hass = this._hass;
+    if (!hass || !this._config) return;
+    const t = texts(language(hass));
+    if (!this._form) {
+      this._form = document.createElement("ha-form");
+      this._form.addEventListener("value-changed", (event) => this._changed(event));
+      this.append(this._form);
+    }
+    const scooters = findScooters(hass);
+    const all = Object.assign({}, ...[...scooters.values()].map(({ entities }) => entities));
+    const entities = scooters.get(this._config.device)?.entities ?? all;
+    this._shown = chosenKeys(this._config.values ?? DEFAULT_VALUES, entities);
+
+    const name = (key) => hass.entities[entities[key] ?? all[key]]?.name ?? key;
+    const usual = Object.keys(VALUES).filter((key) => entities[key]);
+    const others = Object.keys(entities)
+      .filter((key) => !(key in VALUES) && /^(binary_)?sensor\./.test(entities[key]))
+      .sort((a, b) => name(a).localeCompare(name(b), language(hass)));
+    // A chosen value that this scooter lacks stays in the list, so that it can be removed.
+    const options = [...new Set([...usual, ...others, ...this._shown])].map((key) => ({
+      value: key,
+      label: name(key),
+    }));
+    const schema = [
+      { name: "device", selector: { device: { filter: { integration: PLATFORM } } } },
+      {
+        name: "values",
+        selector: { select: { multiple: true, reorder: true, mode: "dropdown", options } },
+      },
+    ];
+    // Home Assistant sets hass with every state change. A new schema would close an open list.
+    const current = JSON.stringify(schema);
+    if (current !== this._schema) {
+      this._schema = current;
+      this._form.schema = schema;
+    }
+    this._form.hass = hass;
+    this._form.data = { ...this._config, values: this._shown };
+    this._form.computeLabel = (field) => t[field.name];
+    this._form.computeHelper = (field) => t[`${field.name}_help`];
+  }
+
+  _changed(event) {
+    event.stopPropagation();
+    const config = { ...event.detail.value };
+    // Until values are chosen, a number keeps showing the usual ones of each scooter.
+    if (JSON.stringify(config.values) === JSON.stringify(this._shown)) {
+      config.values = this._config.values ?? DEFAULT_VALUES;
+    }
+    this._config = config;
+    this.dispatchEvent(
+      new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }),
+    );
+    this._render();
+  }
+}
+
 if (!customElements.get(CARD)) {
+  customElements.define(EDITOR, NinebotX3CardEditor);
   customElements.define(CARD, NinebotX3Card);
   window.customCards = window.customCards || [];
   window.customCards.push({
