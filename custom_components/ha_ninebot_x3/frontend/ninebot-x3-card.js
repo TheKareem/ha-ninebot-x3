@@ -5,6 +5,7 @@ const EDITOR = `${CARD}-editor`;
 const PLATFORM = "ha_ninebot_x3";
 const STORAGE = `${CARD}-device`;
 const DEFAULT_VALUES = 4;
+const VERSION = new URL(import.meta.url).searchParams.get("v");
 const DOCS = "https://github.com/TheKareem/ha-ninebot-x3#dashboard-card";
 
 // Drawings by device model. Every drawing uses the same proportions, so the labels fit all of them.
@@ -44,6 +45,8 @@ const TEXTS = {
     controller: "Controller",
     motor: "Motor",
     fault: "Fault",
+    outdated: "New version of this card",
+    reload: "Reload",
     device: "Scooter",
     device_help: "Leave empty to choose on the card. A single scooter is selected automatically.",
     values: "Values below the scooter",
@@ -58,6 +61,8 @@ const TEXTS = {
     controller: "Steuergerät",
     motor: "Motor",
     fault: "Fehler",
+    outdated: "Neue Version dieser Karte",
+    reload: "Neu laden",
     device: "Scooter",
     device_help:
       "Leer lassen, um auf der Karte auszuwählen. Ein einzelner Scooter wird automatisch angezeigt.",
@@ -134,6 +139,10 @@ const STYLE = `
   .values small { display: block; font-size: 12px; line-height: 16px;
     color: var(--secondary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+  .outdated { display: flex; justify-content: space-between; gap: 12px; margin-top: 16px;
+    font-size: 13px; line-height: 18px; color: var(--secondary-text-color); }
+  .outdated button { flex: none; font-weight: 500; color: var(--primary-color); }
+
   .picker { display: flex; align-items: center; gap: 16px; }
   .picker > ha-icon { --mdc-icon-size: 32px; color: var(--secondary-text-color); }
   .picker label { flex: 1; min-width: 0; font-size: 13px; color: var(--secondary-text-color); }
@@ -184,6 +193,18 @@ const PICKER = `
     <label><span></span><div class="field"><select></select><ha-icon icon="mdi:chevron-down"></ha-icon></div></label>
   </div>
 `;
+
+const OUTDATED = `<div class="outdated"><span></span><button></button></div>`;
+
+/** Also without the copies of the service worker, which could bring the old card back. */
+async function reload() {
+  try {
+    for (const name of await caches.keys()) await caches.delete(name);
+  } catch {
+    // Only secure connections have these copies.
+  }
+  location.reload();
+}
 
 function remembered() {
   try {
@@ -271,6 +292,16 @@ class NinebotX3Card extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    const running = hass.connected && hass.config.state === "RUNNING";
+    if (running && !this._running) this._checkVersion();
+    this._running = running;
+    if (this._config) this._update();
+  }
+
+  /** An open page keeps its card while Home Assistant restarts with a newer one. */
+  async _checkVersion() {
+    const current = await this._hass.callWS({ type: `${PLATFORM}/card` }).catch(() => null);
+    this._outdated = Boolean(current && current.version !== VERSION);
     if (this._config) this._update();
   }
 
@@ -306,7 +337,7 @@ class NinebotX3Card extends HTMLElement {
     const choices = fixed
       ? []
       : [...scooters].map(([value, { name }]) => [value, name]);
-    const layout = JSON.stringify([scooter, choices, lang]);
+    const layout = JSON.stringify([scooter, choices, lang, this._outdated]);
     if (layout !== this._layout) {
       this._layout = layout;
       this._build(scooter, choices, texts(lang));
@@ -316,8 +347,13 @@ class NinebotX3Card extends HTMLElement {
 
   _build(scooter, choices, t) {
     const root = this.shadowRoot ?? this.attachShadow({ mode: "open" });
-    root.innerHTML = `<style>${STYLE}</style><ha-card>${scooter ? SCOOTER : PICKER}</ha-card>`;
+    root.innerHTML = `<style>${STYLE}</style><ha-card>${scooter ? SCOOTER : PICKER}${this._outdated ? OUTDATED : ""}</ha-card>`;
     const find = (selector) => root.querySelector(selector);
+    if (this._outdated) {
+      find(".outdated span").textContent = t.outdated;
+      find(".outdated button").textContent = t.reload;
+      find(".outdated button").addEventListener("click", reload);
+    }
     const select = find("select");
     if (!scooter) {
       const empty = choices.length === 0;
