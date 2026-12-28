@@ -54,7 +54,7 @@ If the connection stops working later, pair the scooter again under **Configure 
 
 ## Dashboard card
 
-Open a dashboard, choose **Edit → Add card** and search for **Ninebot X3 scooter**. If the card is missing after an update, reload the page.
+Open a dashboard, choose **Edit → Add card** and search for **Ninebot X3 scooter**. If the card is missing after installing or updating, wait until Home Assistant has finished starting and reload the page. In the phone app, close the app completely and open it again.
 
 The card shows the battery level and temperature on a picture of the scooter, with [SHFW](#features) also the motor temperature, and the signal symbol shows whether it is in range and how strong the signal is. With several scooters you choose one on the card first, or set it in the card's settings. There you also choose which values appear below the picture, how many and in which order.
 

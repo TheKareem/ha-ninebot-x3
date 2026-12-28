@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from fake_scooter import FakeScooter
 from homeassistant import bootstrap, config_entries, loader
-from homeassistant.components import bluetooth
+from homeassistant.components import bluetooth, websocket_api
 from homeassistant.components.sensor import async_rounded_state
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -219,6 +219,10 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
             hass, f"/ha_ninebot_x3/ninebot-x3-card.js?v={card.fingerprint()}"
         )
         hass.http.async_register_static_paths.assert_awaited_once()
+        installed, _ = hass.data[websocket_api.DOMAIN][f"{DOMAIN}/card"]
+        page = Mock()
+        installed(hass, page, {"id": 1})
+        page.send_result.assert_called_once_with(1, {"version": card.fingerprint()})
         coord = entry.runtime_data
         for _ in range(50):
             if coord.data.get("status") == "ok":
