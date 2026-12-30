@@ -141,6 +141,10 @@ FIELDS = {
     "rBmsCapacityThroughputLT": ("Entladene Kapazität", "Ah", 1000, 0, 4294967),
     "rBmsEnergyThroughputLT": ("Entladene Energie", "Wh", 1, 0, 0xFFFFFFFE),
 }
+# Set in percent. The battery firmware 4.1.6.8 switches its limit off if it is sent any
+# other value.
+CHARGE_LIMIT = "bms1_rmaxpower"
+CHARGE_LIMITS = range(80, 101)
 COLDEST = -40  # °C, lower readings are implausible.
 # Bits of BMS 0x92 in firmware 4.1.6.8. Bits 11 to 15 are unknown or unconfirmed.
 DISCHARGING, CHARGING = 1 << 1, 1 << 2

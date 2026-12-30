@@ -129,7 +129,7 @@ VCU steht für Fahrzeugsteuerung, BMS für Batteriemanagement. Basiswerte werden
 | Fehlversuche in Folge | – | Fehlversuche in Folge | Ja | `failures` |
 | Verbindungsstatus | – | Abfragezustand | Ja | `status` |
 
-## Binärsensoren und Schaltfläche
+## Binärsensoren und Bedienelemente
 
 | Name | Einheit | Quelle | Aktiv | Schlüssel |
 |---|---|---|---|---|
@@ -150,6 +150,16 @@ VCU steht für Fahrzeugsteuerung, BMS für Batteriemanagement. Basiswerte werden
 | Zu heiß zum Entladen | – | BMS1 0x92 Bit 9 | Nein | `too_hot_discharging` |
 | Zu kalt zum Entladen | – | BMS1 0x92 Bit 10 | Nein | `too_cold_discharging` |
 | Alle Messwerte aktualisieren | – | Vollständige Abfrage | Ja | `refresh` |
+| Ladegrenze einstellen | % | BMS1 0x82 · schreibt | Ja | `charge_limit` |
+
+## Ladegrenze einstellen
+
+GT3 D, MAX G3, F3 und ZT3 Pro lassen sich auf eine Ladegrenze von 80 bis 100 % einstellen. Andere Werte nimmt der Akku laut Firmware nicht an. Das ist die einzige Einstellung, die die Integration am Scooter ändert. Abfragen lesen weiterhin nur.
+
+- **Übertragung:** Der Scooter muss verbunden sein. Die Integration schreibt den Wert in den Hauptakku und liest ihn danach zurück. Erst dann zeigt Home Assistant ihn an. Ohne Bestätigung erscheint eine Fehlermeldung.
+- **Wirkung laut Firmware:** Der Akku speichert die Grenze selbst und beendet das Laden dort, auch ohne Home Assistant. Bei 100 % ist die Begrenzung aus.
+- **Änderung in einer anderen App:** Die Grenze wird mit den Diagnosewerten gelesen und erscheint deshalb verzögert.
+- **Stand:** Aus der Akku-Firmware 4.1.6.8 abgeleitet und mit einem simulierten Scooter getestet, noch nicht am echten Scooter. Der Zusatzakku wird nicht eingestellt.
 
 ## Ladeleistung und geschätztes Laden
 

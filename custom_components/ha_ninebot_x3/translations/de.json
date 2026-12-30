@@ -710,11 +710,22 @@
       "refresh": {
         "name": "Alle Messwerte aktualisieren"
       }
+    },
+    "number": {
+      "charge_limit": {
+        "name": "Ladegrenze einstellen"
+      }
     }
   },
   "exceptions": {
     "not_connected": {
       "message": "Scooter nicht verbunden"
+    },
+    "charge_limit_rejected": {
+      "message": "Der Scooter hat die neue Ladegrenze nicht übernommen und die bisherige behalten."
+    },
+    "charge_limit_failed": {
+      "message": "Die neue Ladegrenze konnte nicht bestätigt werden. Stelle den Scooter näher an den Bluetooth-Adapter oder Proxy, trenne andere Apps und versuche es erneut."
     }
   }
 }

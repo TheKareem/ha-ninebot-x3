@@ -12,6 +12,8 @@ from scootscoot.framing import (
     CMD_READ,
     CMD_READ_RESP,
     CMD_SET_PWD,
+    CMD_WRITE,
+    CMD_WRITE_RESP,
     SYNC1,
     FrameAssembler,
 )
@@ -28,6 +30,9 @@ class FakeScooter:
         it and unknown_key_kept ignores it, both with a reply that nobody can read.
     on_login: silent (ignore a wrong password, as observed on a GT3 D), a prepared incorrect reply to AUTH, or None for normal behavior.
     notify_size: bytes per notification. A real scooter fills the negotiated MTU.
+    on_write: store the value and confirm it (None), lost_ack (stored without a reply),
+        lost_once (the first request never arrives), ignore (confirmed but not stored) or
+        drop (the link ends).
     whole_frames: model firmware that ignores a frame split across several writes.
     """
 
@@ -39,6 +44,8 @@ class FakeScooter:
         self.board = board
         self.on_password = "confirm"
         self.on_login = None
+        self.on_write = None
+        self.written = []  # Board, register and bytes of every write request.
         self.stale_services = None  # None, "once" (until the cache is cleared) or "always"
         self.notify_size = 20
         self.whole_frames = False
@@ -162,6 +169,8 @@ class FakeLink:
                 await self.disconnect()
             else:
                 self.send(cmd, 1)
+        elif cmd == CMD_WRITE:
+            await self.answer_write(plain[4], index, data)
         else:
             assert cmd == CMD_READ
             scooter.boards.append(plain[4])
@@ -169,6 +178,20 @@ class FakeLink:
                 return
             value = scooter.registers.get((plain[4], index)) or ""
             self.send(CMD_READ_RESP, index, bytes.fromhex(value), board=plain[4])
+
+    async def answer_write(self, board, index, data):
+        mode = self.scooter.on_write
+        self.scooter.written.append((board, index, data))
+        if mode == "drop":
+            await self.disconnect()
+            return
+        if board in self.scooter.silent or mode == "lost_once" and len(self.scooter.written) == 1:
+            return
+        if mode != "ignore":
+            self.scooter.registers[board, index] = data.hex()
+        if mode != "lost_ack":
+            # The battery firmware puts a status in the register field and returns the register.
+            self.send(CMD_WRITE_RESP, 0, bytes([index]), board=board)
 
     async def answer_password(self, password):
         mode = self.scooter.on_password

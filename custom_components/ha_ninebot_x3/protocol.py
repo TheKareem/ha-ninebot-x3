@@ -1,23 +1,32 @@
-"""One encrypted, read-only client per poll. HA owns discovery and proxy routing."""
+"""One encrypted client per poll or change. HA owns discovery and proxy routing.
+
+Polls only read. The charge limit is the only register that is ever written.
+"""
 
 import asyncio
 import re
 from dataclasses import dataclass, replace
 
 import scootscoot as sc
+from scootscoot.framing import CMD_WRITE, build_frame
 
 from . import shfw
 from .link import Scooter
 from .pairing_log import PairingTrace
 from .profiles import GT3_D, SERIAL, identify
-from .registers import SECOND, decode, derived, unpack, without_unscaled_energy
+from .registers import CHARGE_LIMITS, SECOND, decode, derived, unpack, without_unscaled_energy
 
 ADDRESS = {"VCU": 0x16, "BMS1": 0x07, "BMS2": 0x06, "BLE": 0x04, "TFT": 0x23}
 SHFW_SECONDS = 10
+CHARGE_LIMIT_REGISTER = 0x82
 
 
 class NoMeasurements(Exception):
     """Authentication finished but no primary measurement was usable."""
+
+
+class LimitNotAccepted(Exception):
+    """The battery still reports another charge limit after the change."""
 
 
 @dataclass(frozen=True)
@@ -57,9 +66,7 @@ async def validate(
             for board, field, index, size in model.basic:
                 if field not in {"rBattery", "rBMSVolt", "rBmsSOC"}:
                     continue
-                targets = (ADDRESS[board],)
-                if model.key == "max_g3" and board == "BMS1":
-                    targets = (0x07, 0x22)
+                targets = battery_addresses(model) if board == "BMS1" else (ADDRESS[board],)
                 for address in targets:
                     if field == "rBattery":
                         trace.step("read_vcu_battery")
@@ -77,6 +84,11 @@ async def validate(
                         return
                     trace.step("response_missing" if raw is None else "response_invalid")
     raise NoMeasurements
+
+
+def battery_addresses(model):
+    """MAX G3 firmware can route the same BMS registers through 0x22."""
+    return (0x07, 0x22) if model.key == "max_g3" else (ADDRESS["BMS1"],)
 
 
 def read_field(model, board, field, raw):
@@ -136,8 +148,7 @@ async def read_session(session, *, full, secondary, charge_sign, model=GT3_D):
     addresses = ADDRESS.copy()
     cache = {}
     if model.key == "max_g3":
-        # MAX G3 firmware can route the same BMS registers through 0x22.
-        for address in (0x07, 0x22):
+        for address in battery_addresses(model):
             voltage = await session.read_raw(address, 0x8C, 2)
             if voltage and len(voltage) == 2 and decode("rBMSVolt", voltage)[0] is not None:
                 addresses["BMS1"] = address
@@ -198,3 +209,49 @@ async def read_session(session, *, full, secondary, charge_sign, model=GT3_D):
             fast.update(without_unscaled_energy(await block(SECOND)))
     fast.update(derived(fast, charge_sign, reports_status=model.known_firmware))
     return Snapshot(fast, detail, detected)
+
+
+async def set_charge_limit(device, name, key, limit, *, model=GT3_D, generation=None):
+    """Change the charge limit and return only once the battery reports the new value."""
+    if limit not in CHARGE_LIMITS:
+        raise ValueError("Invalid charge limit")
+    async with asyncio.timeout(45):
+        async with client(device, name, key, model, generation).session() as session:
+            ensure_target(session, name)
+            for address in battery_addresses(model):
+                current = await read_charge_limit(session, address)
+                if current is not None:
+                    break
+            else:
+                raise NoMeasurements
+            for _ in range(2):
+                if current == limit:
+                    return
+                await write_raw(
+                    session, address, CHARGE_LIMIT_REGISTER, limit.to_bytes(2, "little")
+                )
+                current = await read_charge_limit(session, address)
+            if current is None:
+                raise NoMeasurements
+            if current != limit:
+                raise LimitNotAccepted
+
+
+async def read_charge_limit(session, address):
+    for _ in range(2):
+        raw = await session.read_raw(address, CHARGE_LIMIT_REGISTER, 2)
+        if raw is not None and len(raw) == 2:
+            return decode("rMaxPower", raw)[0]
+    return None
+
+
+async def write_raw(session, board, index, data):
+    """scootscoot 0.1.2 can only read. Success must be checked by reading the register."""
+    session._channel.drain()
+    frame = build_frame(board, CMD_WRITE, index, data, sync2=session._sync2)
+    await session._channel.send(session._crypto.encrypt(frame))
+    try:
+        # Take the acknowledgement off the link, so that it is not mistaken for a reading.
+        await session._channel.recv(session._timeout)
+    except TimeoutError:
+        pass
