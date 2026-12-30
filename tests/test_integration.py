@@ -364,7 +364,7 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         assert entry.runtime_data.options["detail_seconds"] == 7200
         entities = er.async_entries_for_config_entry(registry, entry.entry_id)
         extended = {e.unique_id.removeprefix(SERIAL + "_"): e.entity_id for e in entities}
-        assert len(extended) == 155
+        assert len(extended) == 156
         assert hass.states.get(extended["charging"]).state == "on"
         assert float(hass.states.get(extended["charge_power"]).state) == 106.74
         assert float(hass.states.get(extended["bms2_rbmsvolt"]).state) == 53.37
