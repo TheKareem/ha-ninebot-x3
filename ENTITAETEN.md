@@ -162,6 +162,12 @@ GT3 D, MAX G3, F3 und ZT3 Pro melden das Laden selbst. Dort ist die Ladeleistung
 
 ## Bei erkanntem Zusatzakku
 
+Der externe 48-V-Akku von Segway wird bei GT3 D, GT3, MAX G3 und F3 automatisch erkannt. Eine Einstellung ist nicht nötig. Die Entitäten erscheinen, sobald der Akku zum ersten Mal antwortet.
+
+- **Erkennung:** VCU 0x1C Bit 9 meldet laut Firmware von MAX G3 und F3, dass Nachrichten vom Zusatzakku ankommen. Dann genügt eine plausible Spannung vom BMS2. Ohne diese Meldung, zum Beispiel mit SHFW, fragt die Integration nur bei der vollständigen Abfrage nach und verlangt zusätzlich eine eigene Batteriekennung.
+- **Abgesteckt:** Wird der Scooter ohne den Akku abgefragt, sind die Werte nicht verfügbar, bis er wieder angesteckt ist. Die Entitäten bleiben erhalten.
+- **Diagnosedatei:** `second_battery_reported` ist die Meldung des Scooters. `second_battery_check` nennt das letzte Ergebnis: `found`, `no_answer`, `no_serial`, `no_voltage` oder `mirrored` (Antwort des Hauptakkus).
+
 | Name | Einheit | Quelle | Aktiv | Schlüssel |
 |---|---|---|---|---|
 | Zusatzakku · Akkuspannung | V | BMS2 0x8C | Ja | `bms2_rbmsvolt` |
@@ -217,4 +223,4 @@ Diese Beobachtungen beziehen sich auf das erprobte GT3-D-Profil.
 | Alterung | Zyklen, Tiefentladungen, Kapazität und Restkapazität werden nach Profil angezeigt. Restkapazität geteilt durch Bezugsgröße beschreibt den Ladestand. Die Akkugesundheit berechnet der Akku nur aus den Ladezyklen, mindestens 80 %. Sie ist keine Messung. Die Vollkapazität nach Alterung ist die Akkukapazität mal diesem Wert. Die entladene Energie und Kapazität zählen nur das Entladen. Die Energie rechnet der Scooter mit der Nennspannung. Beide sind noch nicht am Scooter geprüft. Liefert die Nennspannung keinen plausiblen Wert, bleibt die Energie leer. Ein Zähler für die geladene Energie wurde nicht gefunden. |
 | Fehler und Wartung | Numerische Codes und Binärsensoren für Werte ungleich null. Beim lokalen Test erschien kurzzeitig 10, danach 0. Laut Firmware heißt 10, dass die Fahrzeugsteuerung keine Nachrichten vom Motorsteuergerät erhält. Der optionale Sensor „Fehlercode bei Verbindungsbeginn“ bewahrt die erste Ablesung der jeweiligen Sitzung. Bei fehlender Kontrollantwort bleibt der erste gültige Wert erhalten. |
 | Diagnose | Die vollständige Abfrage umfasst 85 Feldnamen auf 84 unterschiedlichen Registerblöcken. VCU 0x31 hat zwei Namen. Im direkten Test reagierten 80 der damals 81 Blöcke. VCU 0x6D, BMS 0x11 und BMS 0x8E kamen danach dazu und sind am Scooter noch ungeprüft. TFT 0x01 blieb ohne gültige Antwort. Hexwerte sind Rohdaten. Die Zeit bis zur Ladegrenze zählt laut Firmware bis zur eingestellten Ladegrenze, nicht bis 100 %. Ohne Ladevorgang ist sie nur eine alte Schätzung und bleibt deshalb leer. |
-| Zusatzakku | Die optionale Prüfung verlangt eine eigene plausible Batteriekennung und Spannung. Eine Firmwareangabe allein genügt nicht. Die 21 zusätzlichen Entitäten sind experimentell und wurden mit simulierten Antworten getestet. |
+| Zusatzakku | [Automatisch erkannt](#bei-erkanntem-zusatzakku). Die Firmwareangabe in VCU 0x1A genügt nicht, weil sie nach dem Abstecken stehen bleibt. Die 21 zusätzlichen Entitäten sind experimentell und wurden mit simulierten Antworten getestet. |

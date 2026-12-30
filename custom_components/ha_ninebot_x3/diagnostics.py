@@ -41,6 +41,8 @@ async def async_get_config_entry_diagnostics(hass, entry):
         "generation": coordinator.generation,
         "options": coordinator.options,
         "second_battery_seen": coordinator.has_second,
+        "second_battery_reported": coordinator.second_reported,
+        "second_battery_check": coordinator.second_check,
         "shfw_seen": coordinator.has_shfw,
         "shfw_answer": coordinator.shfw_answer,
         "state": {

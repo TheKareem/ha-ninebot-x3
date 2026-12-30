@@ -141,6 +141,9 @@ FIELDS = {
     "rBmsCapacityThroughputLT": ("Entladene Kapazität", "Ah", 1000, 0, 4294967),
     "rBmsEnergyThroughputLT": ("Entladene Energie", "Wh", 1, 0, 0xFFFFFFFE),
 }
+# VCU 0x1C, traced in the MAX G3 and F3 firmware and seen set on a GT3 D: messages from an
+# external battery are arriving. The firmware version in VCU 0x1A stays after unplugging it.
+EXTERNAL_BATTERY = 1 << 9
 COLDEST = -40  # °C, lower readings are implausible.
 # Bits of BMS 0x92 in firmware 4.1.6.8. Bits 11 to 15 are unknown or unconfirmed.
 DISCHARGING, CHARGING = 1 << 1, 1 << 2

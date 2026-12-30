@@ -118,7 +118,7 @@
           "reconnect": "Neu verbinden"
         },
         "menu_option_descriptions": {
-          "settings": "Abfrageintervalle, Zusatzakku und Ladestrom einstellen.",
+          "settings": "Abfrageintervalle und Ladestrom einstellen.",
           "reconnect": "Koppelt den Scooter erneut und setzt einen neuen BLE-Schlüssel. Du musst dafür die Taste am Scooter drücken."
         }
       },
@@ -129,7 +129,6 @@
           "parked_seconds": "Abfrage im Stand",
           "active_seconds": "Abfrage bei Fahrt oder Stromfluss",
           "detail_seconds": "Mindestabstand für Diagnosen",
-          "second_battery": "Zusatzakku prüfen",
           "charge_sign": "Vorzeichen des Ladestroms"
         }
       },

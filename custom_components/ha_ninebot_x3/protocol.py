@@ -10,7 +10,14 @@ from . import shfw
 from .link import Scooter
 from .pairing_log import PairingTrace
 from .profiles import GT3_D, SERIAL, identify
-from .registers import SECOND, decode, derived, unpack, without_unscaled_energy
+from .registers import (
+    EXTERNAL_BATTERY,
+    SECOND,
+    decode,
+    derived,
+    unpack,
+    without_unscaled_energy,
+)
 
 ADDRESS = {"VCU": 0x16, "BMS1": 0x07, "BMS2": 0x06, "BLE": 0x04, "TFT": 0x23}
 SHFW_SECONDS = 10
@@ -24,10 +31,14 @@ class NoMeasurements(Exception):
 class Snapshot:
     fast: dict
     detail: dict | None
+    # Whether an external battery is attached. None if it was not asked or stayed unclear.
     secondary: bool | None
     # Whether SHFW answered. None if it was not asked or nobody answered.
     shfw: bool | None = None
     shfw_values: dict | None = None
+    # For the diagnostics file: what the scooter reports and how the external battery answered.
+    second_reported: bool | None = None
+    second_check: str | None = None
 
 
 def client(device, name, key, model=None, generation=None, *, trace=None):
@@ -88,19 +99,24 @@ def ensure_target(session, name):
         raise NoMeasurements
 
 
-async def second_battery(read):
+async def check_second(read, reported):
+    """Tell a separate battery from a silent address or a mirrored main battery."""
     # Seriennummern dienen nur dem flüchtigen Vergleich.
     ids = []
-    for board in ("BMS1", "BMS2"):
+    for board in ("BMS2", "BMS1"):
         data = await read(board, 0x02, 14)
         sn = (data or b"").rstrip(b"\0 ")
         if not re.fullmatch(rb"[!-~]{5,14}", sn) or not sn.strip(b"0") or not re.search(rb"\d", sn):
-            return False
+            if not reported:
+                return "no_answer" if data is None else "no_serial"
+            sn = None  # The scooter itself vouches for the battery.
         ids.append(sn)
-    if ids[0] == ids[1]:
-        return False
+    if ids[0] and ids[0] == ids[1]:
+        return "mirrored"
     data = await read("BMS2", 0x8C, 2)
-    return bool(data and decode("rBMSVolt", data)[0] is not None)
+    if data is None:
+        return "no_answer"
+    return "found" if decode("rBMSVolt", data)[0] is not None else "no_voltage"
 
 
 async def read_vehicle(
@@ -191,10 +207,18 @@ async def read_session(session, *, full, secondary, charge_sign, model=GT3_D):
     detected = None
     if full:
         detail = without_unscaled_energy(await block(model.extra))
-    if secondary and model.key == "gt3_d":
-        # Never publish a mirrored primary BMS as a second battery.
-        detected = await second_battery(read)
-        if detected:
-            fast.update(without_unscaled_energy(await block(SECOND)))
+    reported = check = None
+    if model.external_battery:
+        flags = await read("VCU", 0x1C, 2)
+        if flags is not None:
+            reported = bool(int.from_bytes(flags, "little") & EXTERNAL_BATTERY)
+        # SHFW and unknown firmware may not set the flag, so also ask in every full poll.
+        if reported or secondary or full:
+            check = await check_second(read, reported)
+            detected = check == "found"
+            if detected:
+                fast.update(without_unscaled_energy(await block(SECOND)))
+            elif reported and check != "mirrored":
+                detected = None  # Attached, but not readable right now.
     fast.update(derived(fast, charge_sign, reports_status=model.known_firmware))
-    return Snapshot(fast, detail, detected)
+    return Snapshot(fast, detail, detected, second_reported=reported, second_check=check)

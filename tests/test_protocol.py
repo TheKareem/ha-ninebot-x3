@@ -177,7 +177,8 @@ async def test_transient_vcu_and_missing_data(monkeypatch):
     assert "tft_rtftv" not in snapshot.detail
     assert session.calls.count("BMS1:0xA0") == 2
     assert session.calls.count("VCU:0x31") == 1
-    assert not any(token.startswith("BMS2") for token in session.calls)
+    # Nothing answers at the second address, so one request is enough.
+    assert [token for token in session.calls if token.startswith("BMS2")] == ["BMS2:0x02"]
 
 
 @pytest.mark.asyncio
@@ -189,23 +190,74 @@ async def test_silent_boards():
     assert len(session.calls) == 12
 
 
+FOUND = {
+    "BMS1:0x02": b"BATTERY0000001".hex(),
+    "BMS2:0x02": b"BATTERY0000002".hex(),
+    "BMS2:0x8C": "d914",
+}
+ATTACHED, UNPLUGGED = "040a", "0408"
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "mirror,valid_voltage,confirmed",
-    [(True, True, False), (False, False, False), (False, True, True)],
+    "flags,changes,check,attached",
+    [
+        # The scooter reports the battery, so any plausible voltage from it is enough.
+        (ATTACHED, {}, "found", True),
+        (ATTACHED, {"BMS2:0x02": None}, "found", True),
+        (ATTACHED, {"BMS2:0x02": FOUND["BMS1:0x02"]}, "mirrored", False),
+        (ATTACHED, {"BMS2:0x8C": "0000"}, "no_voltage", None),
+        (ATTACHED, {"BMS2:0x02": None, "BMS2:0x8C": None}, "no_answer", None),
+        # Without that report, the battery has to identify itself.
+        (UNPLUGGED, {}, "found", True),
+        (None, {}, "found", True),
+        (UNPLUGGED, {"BMS2:0x02": "00" * 14}, "no_serial", False),
+        (UNPLUGGED, {"BMS2:0x02": FOUND["BMS1:0x02"]}, "mirrored", False),
+        (UNPLUGGED, {"BMS2:0x02": None}, "no_answer", False),
+        (UNPLUGGED, {"BMS2:0x8C": "0000"}, "no_voltage", False),
+    ],
 )
-async def test_second_pack(mirror, valid_voltage, confirmed):
+async def test_external_battery_check(flags, changes, check, attached):
     session = Session()
-    session.data["VCU:0x55"] = "5f00"
-    session.data["BMS1:0x02"] = b"BATTERY0000001".hex()
-    session.data["BMS2:0x02"] = (b"BATTERY0000001" if mirror else b"BATTERY0000002").hex()
-    session.data["BMS2:0x8C"] = "d914" if valid_voltage else "0000"
+    session.data |= {"VCU:0x55": "5f00", "VCU:0x1C": flags, **FOUND, **changes}
     snapshot = await protocol.read_session(
-        session, full=False, secondary=True, charge_sign="unknown"
+        session, full=True, secondary=False, charge_sign="unknown"
     )
-    assert snapshot.secondary is confirmed
-    assert ("bms2_rbmsvolt" in snapshot.fast) is confirmed
+    assert snapshot.second_check == check and snapshot.secondary is attached
+    assert snapshot.second_reported is (None if flags is None else flags == ATTACHED)
+    assert ("bms2_rbmsvolt" in snapshot.fast) is (attached is True)
     assert "BATTERY" not in str(snapshot)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "key,flags,full,known,asked",
+    [
+        ("gt3_d", ATTACHED, False, False, True),
+        ("gt3", ATTACHED, False, False, True),
+        ("max_g3", ATTACHED, False, False, True),
+        ("f3", ATTACHED, False, False, True),
+        # Without a sign of a battery, only the rare full poll spends time on it.
+        ("gt3_d", UNPLUGGED, False, False, False),
+        ("gt3_d", None, False, False, False),
+        ("gt3_d", UNPLUGGED, True, False, True),
+        ("gt3_d", UNPLUGGED, False, True, True),
+        # Segway does not sell the battery for these.
+        ("zt3_pro", ATTACHED, True, True, False),
+        ("gt3_pro", ATTACHED, True, True, False),
+        ("e3", ATTACHED, True, True, False),
+        ("x3", ATTACHED, True, True, False),
+    ],
+)
+async def test_when_an_external_battery_is_asked(key, flags, full, known, asked):
+    session = Session()
+    session.data |= {"VCU:0x55": "5f00", "VCU:0x1C": flags, **FOUND}
+    snapshot = await protocol.read_session(
+        session, full=full, secondary=known, charge_sign="unknown", model=MODELS[key]
+    )
+    assert any(token.startswith("BMS2") for token in session.calls) is asked
+    assert ("bms2_rbmsvolt" in snapshot.fast) is asked
+    assert snapshot.secondary is (True if asked else None)
 
 
 def test_translations_and_metadata():
@@ -322,7 +374,7 @@ async def test_values_shared_with_the_gt3_d(key):
     assert detail["bms1_rbmshealth"] == 98 and detail["bms1_rmaxpower"] == 80
     assert detail["bms1_rbmsremaincapacitylt"] == 19.6
     assert detail["bms1_rbmsenergythroughputlt"] == 2878
-    assert not any(token.startswith(("BMS2", "TFT")) for token in session.calls)
+    assert not any(token.startswith("TFT") for token in session.calls)
     created = {d.key for d in descriptions_for(MODELS[key])}
     assert set(detail) <= created
 

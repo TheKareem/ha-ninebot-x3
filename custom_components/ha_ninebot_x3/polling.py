@@ -10,7 +10,8 @@ MAX_SECONDS = 86400
 
 
 def polling_options(options):
-    return {**DEFAULTS, **options}
+    # Entries from earlier versions can still hold options that no longer exist.
+    return {key: options.get(key, default) for key, default in DEFAULTS.items()}
 
 
 def polling_fields(options):
