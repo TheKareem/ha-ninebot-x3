@@ -34,7 +34,7 @@ def test_drawings_match_models():
     listed = re.search(r"const BATTERIES = {(.*?)};", SOURCE, re.S)[1]
     batteries = dict(re.findall(r'"([^"]+)": "([^"]+)"', listed))
     attachable = {drawings[m.label] for m in MODELS.values() if m.external_battery}
-    assert batteries and set(batteries) <= attachable
+    assert set(batteries) == attachable
     boxes = {
         ElementTree.parse(FOLDER / name).getroot().get("viewBox")
         for name in (*drawings.values(), *batteries.values(), "generic.svg")

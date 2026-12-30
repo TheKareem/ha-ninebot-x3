@@ -19,7 +19,11 @@ const DRAWINGS = {
 };
 
 // The external battery by drawing. Drawn over the scooter while it is connected.
-const BATTERIES = { "gt3.svg": "gt3_battery.svg" };
+const BATTERIES = {
+  "gt3.svg": "gt3_battery.svg",
+  "max_g3.svg": "max_g3_battery.svg",
+  "f3.svg": "f3_battery.svg",
+};
 
 // Shown below the scooter in this order until values are chosen in the settings, as far as the
 // scooter provides them. The numbers are their decimals.
@@ -133,7 +137,7 @@ const STYLE = `
   .bar { height: 4px; border-radius: 2px; margin: 4px 0 6px;
     background: color-mix(in srgb, var(--primary-text-color) 14%, transparent); }
   .bar i { display: block; height: 100%; border-radius: 2px; transition: width .4s; }
-  .external { left: 31.5%; bottom: 62.5%; min-width: 20%; }
+  .external { left: 33%; bottom: 62.5%; min-width: 20%; }
   .external b { display: block; font-size: 6.5cqw; line-height: 7.5cqw; font-weight: 400; }
   .external .bar { margin-bottom: 0; }
   .controller { left: 76%; bottom: 36%; }
@@ -182,7 +186,7 @@ const SCOOTER = `
     <img class="scooter" alt=""><img class="pack" alt="" hidden>
     <svg class="lines" viewBox="90 0 980 1000" aria-hidden="true">
       <g data-for="battery"><path d="M510 838V654"/><circle cx="510" cy="847" r="9"/></g>
-      <g data-for="external"><path d="M400 681V385"/><circle cx="400" cy="690" r="9"/></g>
+      <g data-for="external"><path d="M415 696V385"/><circle cx="415" cy="705" r="9"/></g>
       <g data-for="controller"><path d="M852 778V654"/><circle cx="852" cy="787" r="9"/></g>
       <g data-for="motor"><path d="M914 879V654"/><circle cx="914" cy="888" r="9"/></g>
     </svg>

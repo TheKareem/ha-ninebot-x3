@@ -10,7 +10,7 @@
   </defs>
 
   <!-- x runs down the frame tube, y away from it -->
-  <g transform="translate(-108 -161) scale(1.33) translate(274 604) matrix(.568 .823 .823 -.568 0 0)" stroke-linejoin="round">
+  <g transform="translate(256.4 642.3) scale(1.33) matrix(.568 .823 .823 -.568 0 0)" stroke-linejoin="round">
     <!-- bracket -->
     <path d="M12 5H118L122 15H8Z" fill="#25272a" stroke="#5d6167" stroke-width="1.2"/>
     <g clip-path="url(#pack)">
