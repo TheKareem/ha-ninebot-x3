@@ -31,6 +31,8 @@ class ScooterModel:
     known_firmware: bool = False
     # SHFW 5.0.1 exists for these models. Others are never asked for it.
     may_run_shfw: bool = False
+    # Segway sells its 48 V external battery for these models. Others are never asked for it.
+    external_battery: bool = False
 
     def transport(self, generation):
         gen3 = generation == "gen3"
@@ -92,13 +94,22 @@ class ScooterModel:
 
 
 GT3_D = ScooterModel(
-    "gt3_d", "Segway GT3 D", ("03SD",), 257, 13, known_firmware=True, may_run_shfw=True
+    "gt3_d",
+    "Segway GT3 D",
+    ("03SD",),
+    257,
+    13,
+    known_firmware=True,
+    may_run_shfw=True,
+    external_battery=True,
 )
 MODELS = {
     m.key: m
     for m in (
         GT3_D,
-        ScooterModel("gt3", "Segway GT3", ("03SE",), 257, 13, may_run_shfw=True),
+        ScooterModel(
+            "gt3", "Segway GT3", ("03SE",), 257, 13, may_run_shfw=True, external_battery=True
+        ),
         ScooterModel("gt3_pro", "Segway GT3 Pro", ("03GG",), 257, 20, may_run_shfw=True),
         ScooterModel(
             "max_g3",
@@ -108,6 +119,7 @@ MODELS = {
             13,
             known_firmware=True,
             may_run_shfw=True,
+            external_battery=True,
         ),
         ScooterModel(
             "f3",
@@ -117,6 +129,7 @@ MODELS = {
             13,
             known_firmware=True,
             may_run_shfw=True,
+            external_battery=True,
         ),
         ScooterModel(
             "zt3_pro",

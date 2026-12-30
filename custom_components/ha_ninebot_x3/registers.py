@@ -141,6 +141,9 @@ FIELDS = {
     "rBmsCapacityThroughputLT": ("Entladene Kapazität", "Ah", 1000, 0, 4294967),
     "rBmsEnergyThroughputLT": ("Entladene Energie", "Wh", 1, 0, 0xFFFFFFFE),
 }
+# VCU 0x1C, traced in the MAX G3 and F3 firmware and seen set on a GT3 D: messages from an
+# external battery are arriving. The firmware version in VCU 0x1A stays after unplugging it.
+EXTERNAL_BATTERY = 1 << 9
 # Set in percent. The battery firmware 4.1.6.8 switches its limit off if it is sent any
 # other value.
 CHARGE_LIMIT = "bms1_rmaxpower"

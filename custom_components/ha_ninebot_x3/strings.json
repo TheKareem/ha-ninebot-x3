@@ -118,7 +118,7 @@
           "reconnect": "Reconnect"
         },
         "menu_option_descriptions": {
-          "settings": "Set polling intervals, secondary battery and charging current.",
+          "settings": "Set polling intervals and charging current.",
           "reconnect": "Pairs the scooter again and sets a new BLE key. You need to press the button on the scooter."
         }
       },
@@ -129,7 +129,6 @@
           "parked_seconds": "Poll while parked",
           "active_seconds": "Poll while moving or drawing current",
           "detail_seconds": "Minimum interval for diagnostics",
-          "second_battery": "Check secondary battery",
           "charge_sign": "Charging current sign"
         }
       },

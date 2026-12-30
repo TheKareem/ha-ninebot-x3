@@ -66,7 +66,10 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
         self._state = "waiting"
         self._blocked = False
         self._active_task = None
+        # An external battery was found at some point. It may be unplugged right now.
         self.has_second = False
+        self.second_reported = None
+        self.second_check = None
         self.has_shfw = False
         self.shfw_answer = None
         self._without_shfw = 0
@@ -83,7 +86,9 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
         }
         self._last_success = dt_util.parse_datetime(saved["last_success"])
         self._last_seen = dt_util.parse_datetime(saved["last_seen"])
-        self.has_second = any(key.startswith("bms2_") for key in self._held)
+        self.has_second = self.model.external_battery and (
+            saved.get("second", False) or self._second_attached
+        )
         self.has_shfw = self.model.may_run_shfw and saved.get("shfw", False)
         # Reachability stays unknown until the first refresh.
         self.data = self._held | {
@@ -98,6 +103,7 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
                 "last_success": self._last_success.isoformat(),
                 "last_seen": self._last_seen.isoformat(),
                 "shfw": self.has_shfw,
+                "second": self.has_second,
             }
         )
 
@@ -214,6 +220,21 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
         """Without a current measurement, keep everything except momentary readings."""
         return self._held | self._status(info)
 
+    @property
+    def _second_attached(self):
+        """Its readings are kept until the scooter is polled without the battery."""
+        return any(key.startswith("bms2_") for key in self._held)
+
+    def _follow_second(self, snapshot):
+        self.second_reported = snapshot.second_reported
+        if snapshot.second_check is not None:
+            self.second_check = snapshot.second_check
+        if snapshot.secondary:
+            self.has_second = True
+        elif snapshot.secondary is False:
+            # Unplugged. Its last charge level would look like the current one.
+            self._held = {k: v for k, v in self._held.items() if not k.startswith("bms2_")}
+
     def _shfw_values(self, snapshot):
         """Values only from a scooter that identified itself as SHFW."""
         if snapshot.shfw is not None:
@@ -285,7 +306,7 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
                 model=self.model,
                 generation=self.generation,
                 full=full,
-                secondary=self.options["second_battery"],
+                secondary=self._second_attached,
                 charge_sign=self.options["charge_sign"],
                 has_shfw=self.has_shfw,
             ),
@@ -321,8 +342,7 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
         if snapshot.detail is not None:
             self._detail = snapshot.detail
             self._detail_due = monotonic() + self.options["detail_seconds"]
-        if snapshot.secondary:
-            self.has_second = True
+        self._follow_second(snapshot)
         moving = self._fast.get("vcu_rspeed", 0) > 0
         current = abs(self._fast.get("bms1_rbmscur", 0))
         interval = (

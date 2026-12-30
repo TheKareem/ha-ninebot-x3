@@ -245,9 +245,6 @@ class X3Options(PairingFlow, OptionsFlowWithReload):
                     title="", data={**options, **user_input, **intervals(user_input)}
                 )
         schema = polling_fields(options)
-        schema[vol.Required("second_battery", default=options["second_battery"])] = (
-            selector.BooleanSelector()
-        )
         schema[vol.Required("charge_sign", default=options["charge_sign"])] = (
             selector.SelectSelector(
                 selector.SelectSelectorConfig(
@@ -256,8 +253,6 @@ class X3Options(PairingFlow, OptionsFlowWithReload):
             )
         )
         model = entry_model(self.config_entry)
-        if model.key != "gt3_d":
-            schema.pop("second_battery")
         if model.key == "e3" or model.known_firmware:
             schema.pop("charge_sign")
         return self.async_show_form(

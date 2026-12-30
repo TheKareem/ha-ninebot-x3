@@ -334,6 +334,7 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         assert options["step_id"] == "settings"
         assert options["data_schema"]({})["active_seconds"] == 15
         assert "charge_sign" not in options["data_schema"]({})
+        assert "second_battery" not in options["data_schema"]({})
         invalid = await cfg.options.async_configure(options["flow_id"], {"active_seconds": 15.5})
         assert invalid["errors"] == {"active_seconds": "whole_seconds"}
         session.data.update(
@@ -349,7 +350,6 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         updated = await cfg.options.async_configure(
             options["flow_id"],
             {
-                "second_battery": True,
                 "active_seconds": 90,
                 "detail_seconds": 7200,
                 "parked_seconds": 0,
@@ -843,6 +843,76 @@ async def test_charge_limit_on_the_other_max_g3_address(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_external_battery_comes_and_goes(tmp_path, monkeypatch, caplog):
+    scooter = simulated_scooter()
+    vcu, first, second = (protocol.ADDRESS[board] for board in ("VCU", "BMS1", "BMS2"))
+    scooter.registers |= {(vcu, 0x1C): "0408", (first, 0x02): b"BATTERY0000001".hex()}
+    pack = {
+        (second, 0x02): b"BATTERY0000002".hex(),
+        (second, 0x8C): "d914",
+        (second, 0x8F): "4d00",
+    }
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        entry = (await attempt(hass, flow_id))["result"]
+        await hass.async_block_till_done(wait_background_tasks=True)
+        # Up to 1.0.11 this was an option. A stored choice no longer matters.
+        hass.config_entries.async_update_entry(entry, options={"second_battery": False})
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert "second_battery" not in entry.runtime_data.options
+
+        def level():
+            registry = er.async_get(hass)
+            key = f"{SERIAL}_bms2_rbmssoc"
+            entity_id = registry.async_get_entity_id("sensor", DOMAIN, key)
+            return entity_id and hass.states.get(entity_id).state
+
+        async def poll():
+            scooter.boards.clear()
+            entry.runtime_data._due = 0
+            await entry.runtime_data.async_refresh()
+            await hass.async_block_till_done()
+            assert entry.runtime_data.data["status"] == "ok"
+            return second in scooter.boards
+
+        async def reload():
+            assert await hass.config_entries.async_reload(entry.entry_id)
+            await hass.async_block_till_done(wait_background_tasks=True)
+
+        assert level() is None and not await poll()
+
+        # Plugged in: the next ordinary poll finds it, without any setting.
+        scooter.registers |= pack | {(vcu, 0x1C): "040a"}
+        assert await poll() and level() == "77"
+        # One missed answer does not count as unplugged.
+        scooter.silent = {second}
+        assert await poll() and level() == "unavailable"
+        shared = await async_get_config_entry_diagnostics(hass, entry)
+        assert shared["second_battery_reported"] and shared["second_battery_check"] == "no_answer"
+        assert "bms2_rbmssoc" in entry.runtime_data._held
+        scooter.silent = set()
+        assert await poll() and level() == "77"
+
+        # Unplugged: no outdated charge level, not even out of range or after a restart.
+        for register in pack:
+            del scooter.registers[register]
+        scooter.registers[vcu, 0x1C] = "0408"
+        assert await poll() and level() == "unavailable"
+        assert not await poll()
+        with monkeypatch.context() as away:
+            away.setattr(bluetooth, "async_last_service_info", Mock(return_value=None))
+            await reload()
+            assert entry.runtime_data.data["status"] == "offline"
+            assert level() == "unavailable"
+        await reload()
+        assert entry.runtime_data.has_second and level() == "unavailable"
+
+        scooter.registers |= pack | {(vcu, 0x1C): "040a"}
+        assert await poll() and level() == "77"
+        assert "BATTERY" not in caplog.text
+
+
+@pytest.mark.asyncio
 async def test_last_values_survive_a_restart_out_of_range(tmp_path, monkeypatch, caplog):
     scooter = simulated_scooter()
     second = {0x02: b"BATTERY0000002".hex(), 0x8C: "d914", 0x8D: "38ff"}
@@ -850,9 +920,6 @@ async def test_last_values_survive_a_restart_out_of_range(tmp_path, monkeypatch,
     scooter.registers.update({(protocol.ADDRESS["BMS2"], k): v for k, v in second.items()})
     async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
         entry = (await attempt(hass, flow_id))["result"]
-        await hass.async_block_till_done()
-        hass.config_entries.async_update_entry(entry, options={"second_battery": True})
-        assert await hass.config_entries.async_reload(entry.entry_id)
         await hass.async_block_till_done(wait_background_tasks=True)
 
         def state(key):

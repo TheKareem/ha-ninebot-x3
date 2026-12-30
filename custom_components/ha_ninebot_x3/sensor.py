@@ -193,7 +193,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     stock = [d for d in descriptions if d.key in STOCK_ONLY]
     follow_shfw(entry, "sensor", X3Sensor, stock, async_add_entities, running=False)
     follow_shfw(entry, "sensor", X3Sensor, SHFW, async_add_entities, running=True)
-    if coordinator.model.key == "gt3_d" and coordinator.options["second_battery"]:
+    if coordinator.model.external_battery:
         added = False
 
         @callback

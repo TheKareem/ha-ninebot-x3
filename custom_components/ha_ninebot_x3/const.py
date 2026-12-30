@@ -5,6 +5,5 @@ DEFAULTS = {
     "parked_seconds": 600,
     "active_seconds": 120,
     "detail_seconds": 3600,
-    "second_battery": False,
     "charge_sign": "unknown",
 }
