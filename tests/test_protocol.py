@@ -273,11 +273,12 @@ def test_translations_and_metadata():
         assert set(content["sensor"]) == {*keys, *proven}
         assert set(content["binary_sensor"]) == {*FLAGS, *REPORTED, "battery_charging"}
         assert set(content["button"]) == {"refresh"}
-        assert set(content["number"]) == {"charge_limit"}
+        assert set(content["number"]) == {"charge_limit", "second_charge_limit"}
         assert set(translation["exceptions"]) == {
             "not_connected",
             "charge_limit_failed",
             "charge_limit_rejected",
+            "second_battery_missing",
         }
         # Home Assistant looks up the shared pairing texts separately for the options dialog.
         config, options = translation["config"], translation["options"]
@@ -301,7 +302,7 @@ def test_translations_and_metadata():
     hacs = json.loads((ROOT.parents[1] / "hacs.json").read_text())
     assert manifest["name"] == hacs["name"] == "ha-ninebot-x3"
     # Keep this version until the maintainer requests a version change.
-    assert manifest["version"] == "1.0.11"
+    assert manifest["version"] == "1.0.12"
     assert {item["local_name"] for item in manifest["bluetooth"] if "local_name" in item} == {
         p + "*" for p in PREFIXES
     }

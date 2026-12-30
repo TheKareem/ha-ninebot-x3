@@ -713,6 +713,9 @@
     "number": {
       "charge_limit": {
         "name": "Set charge limit"
+      },
+      "second_charge_limit": {
+        "name": "Secondary battery · Set charge limit"
       }
     }
   },
@@ -721,10 +724,13 @@
       "message": "Scooter not connected"
     },
     "charge_limit_rejected": {
-      "message": "The scooter did not accept the new charge limit and kept the previous one."
+      "message": "The battery did not accept the new charge limit and kept the previous one."
     },
     "charge_limit_failed": {
       "message": "The new charge limit could not be confirmed. Move the scooter closer to the Bluetooth adapter or proxy, disconnect other apps and try again."
+    },
+    "second_battery_missing": {
+      "message": "The external battery did not answer. Check that it is attached and switched on, then try again."
     }
   }
 }

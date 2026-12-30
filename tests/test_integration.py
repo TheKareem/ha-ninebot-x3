@@ -364,7 +364,7 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         assert entry.runtime_data.options["detail_seconds"] == 7200
         entities = er.async_entries_for_config_entry(registry, entry.entry_id)
         extended = {e.unique_id.removeprefix(SERIAL + "_"): e.entity_id for e in entities}
-        assert len(extended) == 156
+        assert len(extended) == 157
         assert hass.states.get(extended["charging"]).state == "on"
         assert float(hass.states.get(extended["charge_power"]).state) == 106.74
         assert float(hass.states.get(extended["bms2_rbmsvolt"]).state) == 53.37
@@ -806,19 +806,101 @@ async def test_failed_charge_limit_keeps_the_known_value(tmp_path, monkeypatch, 
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("key", ["max_g3", "gt3", "gt3_pro", "e3"])
-async def test_charge_limit_by_model(key):
+@pytest.mark.parametrize(
+    "key,settings",
+    [("max_g3", 2), ("f3", 2), ("zt3_pro", 1), ("gt3", 0), ("gt3_pro", 0), ("e3", 0)],
+)
+async def test_charge_limit_by_model(key, settings):
     added = []
     model = MODELS[key]
     entry = SimpleNamespace(
+        async_on_unload=Mock(),
         runtime_data=SimpleNamespace(
-            model=model, name_ble=SERIAL, address=ADDRESS, data={}, last_update_success=True
-        )
+            model=model,
+            name_ble=SERIAL,
+            address=ADDRESS,
+            data={},
+            last_update_success=True,
+            has_second=True,
+            async_add_listener=Mock(),
+        ),
     )
     await number.async_setup_entry(None, entry, added.extend)
-    assert bool(added) is (key == "max_g3") and model.known_firmware is bool(added)
+    assert len(added) == settings and model.known_firmware is bool(added)
     # Without a reading, the scooter's limit is unknown and cannot be changed.
     assert not any(entity.available for entity in added)
+
+
+@pytest.mark.asyncio
+async def test_charge_limit_of_the_external_battery(tmp_path, monkeypatch, caplog):
+    scooter = simulated_scooter()
+    vcu, main, second = (protocol.ADDRESS[board] for board in ("VCU", "BMS1", "BMS2"))
+    battery = {
+        **{(second, i): v for (board, i), v in scooter.registers.items() if board == main},
+        (main, 0x02): b"BATTERY0000001".hex(),
+        (second, 0x02): b"BATTERY0000002".hex(),
+        (second, 0x8C): "d914",
+        (second, 0x82): "6400",
+    }
+    scooter.registers[vcu, 0x1C] = "0408"
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        entry, limits, _ = await charge_limit_home(hass, flow_id)
+
+        def entity(key):
+            found = er.async_get(hass).entities.get_entries_for_config_entry_id(entry.entry_id)
+            return next((e.entity_id for e in found if e.unique_id == f"{SERIAL}_{key}"), None)
+
+        async def poll():
+            entry.runtime_data._force = True
+            await entry.runtime_data.async_refresh()
+            await hass.async_block_till_done(wait_background_tasks=True)
+
+        def shown(key="second_charge_limit"):
+            return hass.states.get(entity(key)).state
+
+        async def change(value):
+            data = {"entity_id": entity("second_charge_limit"), "value": value}
+            await hass.services.async_call("number", "set_value", data, blocking=True)
+
+        async def fails(value, reason):
+            with pytest.raises(HomeAssistantError) as refused:
+                await change(value)
+            assert refused.value.translation_key == reason
+
+        # The setting only exists once a battery has been found.
+        assert entity("second_charge_limit") is None
+        scooter.registers |= battery | {(vcu, 0x1C): "040a"}
+        await poll()
+        assert shown() == shown("bms2_rmaxpower") == "100"
+        await change(85)
+        assert scooter.written == [(second, 0x82, b"\x55\x00")]
+        assert shown() == shown("bms2_rmaxpower") == "85"
+        # The main battery keeps its own limit.
+        assert limits() == "80" and scooter.registers[main, 0x82] == "5000"
+        for value in (79, 101):
+            await fails(value, "out_of_range")
+        scooter.on_write = "ignore"
+        await fails(90, "charge_limit_rejected")
+        scooter.on_write = None
+        writes = len(scooter.written)
+        # Nothing is written if the main battery answers, or nobody does.
+        scooter.registers[second, 0x02] = battery[main, 0x02]
+        await fails(90, "second_battery_missing")
+        scooter.registers[second, 0x02] = battery[second, 0x02]
+        # Or if the battery does not report a limit in the known range.
+        scooter.registers[second, 0x82] = "0000"
+        await fails(90, "charge_limit_failed")
+        scooter.registers[second, 0x82] = "5500"
+        for key in battery:
+            if key[0] == second:
+                del scooter.registers[key]
+        await fails(90, "second_battery_missing")
+        assert len(scooter.written) == writes and shown() == "85"
+        # Unplugged, its limit is unknown. A confirmed change must not bring it back.
+        scooter.registers[vcu, 0x1C] = "0408"
+        await poll()
+        assert shown() == "unavailable" and limits() == "80"
+        assert_private(caplog, scooter)
 
 
 @pytest.mark.asyncio

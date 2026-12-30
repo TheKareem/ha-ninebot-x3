@@ -8,7 +8,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN
-from .entity import X3Entity, follow_shfw
+from .entity import X3Entity, follow_second, follow_shfw
 from .profiles import GT3_D
 from .registers import FIELDS, SECOND, VERSIONS, metric_id
 from .shfw import STOCK_ONLY
@@ -194,17 +194,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     follow_shfw(entry, "sensor", X3Sensor, stock, async_add_entities, running=False)
     follow_shfw(entry, "sensor", X3Sensor, SHFW, async_add_entities, running=True)
     if coordinator.model.external_battery:
-        added = False
-
-        @callback
-        def add_secondary():
-            nonlocal added
-            if coordinator.has_second and not added:
-                added = True
-                async_add_entities(X3Sensor(coordinator, d) for d in SECONDARY)
-
-        entry.async_on_unload(coordinator.async_add_listener(add_secondary))
-        add_secondary()
+        follow_second(entry, X3Sensor, SECONDARY, async_add_entities)
 
 
 def follow_optional_probes(hass, entry, async_add_entities):
