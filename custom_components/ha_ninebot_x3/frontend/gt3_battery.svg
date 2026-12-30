@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="90 0 980 1000">
+  <defs>
+    <linearGradient id="side" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#2b2d31"/><stop offset="1" stop-color="#4d5157"/>
+    </linearGradient>
+    <linearGradient id="front" x1="0" x2="1" y1="0" y2="0">
+      <stop offset="0" stop-color="#8b9097"/><stop offset=".5" stop-color="#b9bdc3"/><stop offset="1" stop-color="#7a7f86"/>
+    </linearGradient>
+    <clipPath id="pack"><path d="M8 13H122L130 24 123 69Q121 77 113 78L9 83Q1 83 0 75L-5 32Z"/></clipPath>
+  </defs>
+
+  <!-- x runs down the frame tube, y away from it -->
+  <g transform="translate(-108 -161) scale(1.33) translate(274 604) matrix(.568 .823 .823 -.568 0 0)" stroke-linejoin="round">
+    <!-- bracket -->
+    <path d="M12 5H118L122 15H8Z" fill="#25272a" stroke="#5d6167" stroke-width="1.2"/>
+    <g clip-path="url(#pack)">
+      <path d="M-6 10H132V86H-6Z" fill="url(#side)"/>
+      <path d="M-6 68 132 61V90H-6Z" fill="url(#front)"/>
+      <path d="M-6 68 132 61" stroke="#d3d6da" stroke-width="1.5"/>
+      <path d="M30 24H66L78 40 66 57 38 59 30 50Z" fill="#5a5e65" stroke="#777c83" stroke-width="1.2"/>
+      <path d="M-6 10H18L24 30 20 90H-6Z" fill="#26282b"/>
+      <path d="M108 10H132V90H100L104 40Z" fill="#26282b"/>
+      <path d="M112 22 109 70M118 24 115 68M124 27 121 65" stroke="#4a4d52" stroke-width="2"/>
+    </g>
+    <path d="M8 13H122L130 24 123 69Q121 77 113 78L9 83Q1 83 0 75L-5 32Z" fill="none" stroke="#80858c" stroke-width="1.5"/>
+    <path d="M7 38 15 37 14 47 7 48Z" fill="#e02b26"/>
+    <g fill="#53575d" stroke="#90959c" stroke-width="1.2"><circle cx="32" cy="14" r="4"/><circle cx="96" cy="14" r="4"/></g>
+  </g>
+</svg>

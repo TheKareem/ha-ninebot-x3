@@ -18,6 +18,9 @@ const DRAWINGS = {
   "Segway ZT3 Pro": "zt3_pro.svg",
 };
 
+// The external battery by drawing. Drawn over the scooter while it is connected.
+const BATTERIES = { "gt3.svg": "gt3_battery.svg" };
+
 // Shown below the scooter in this order until values are chosen in the settings, as far as the
 // scooter provides them. The numbers are their decimals.
 const VALUES = {
@@ -44,6 +47,7 @@ const TEXTS = {
     updated: "updated {time}",
     controller: "Controller",
     motor: "Motor",
+    external: "External battery",
     fault: "Fault",
     outdated: "New version of this card",
     reload: "Reload",
@@ -60,6 +64,7 @@ const TEXTS = {
     updated: "aktualisiert {time}",
     controller: "Steuergerät",
     motor: "Motor",
+    external: "Zusatzakku",
     fault: "Fehler",
     outdated: "Neue Version dieser Karte",
     reload: "Neu laden",
@@ -128,6 +133,9 @@ const STYLE = `
   .bar { height: 4px; border-radius: 2px; margin: 4px 0 6px;
     background: color-mix(in srgb, var(--primary-text-color) 14%, transparent); }
   .bar i { display: block; height: 100%; border-radius: 2px; transition: width .4s; }
+  .external { left: 31.5%; bottom: 62.5%; min-width: 20%; }
+  .external b { display: block; font-size: 6.5cqw; line-height: 7.5cqw; font-weight: 400; }
+  .external .bar { margin-bottom: 0; }
   .controller { left: 76%; bottom: 36%; }
   .motor { left: 82%; bottom: 36%; }
 
@@ -171,9 +179,10 @@ const SCOOTER = `
     </button>
   </header>
   <div class="stage">
-    <img alt="">
+    <img class="scooter" alt=""><img class="pack" alt="" hidden>
     <svg class="lines" viewBox="90 0 980 1000" aria-hidden="true">
       <g data-for="battery"><path d="M510 838V654"/><circle cx="510" cy="847" r="9"/></g>
+      <g data-for="external"><path d="M400 681V385"/><circle cx="400" cy="690" r="9"/></g>
       <g data-for="controller"><path d="M852 778V654"/><circle cx="852" cy="787" r="9"/></g>
       <g data-for="motor"><path d="M914 879V654"/><circle cx="914" cy="888" r="9"/></g>
     </svg>
@@ -182,6 +191,7 @@ const SCOOTER = `
         <div class="bar"><i></i></div></button>
       <button class="temperature"><b></b></button>
     </div>
+    <div class="label external"><button><small></small><b></b><div class="bar"><i></i></div></button></div>
     <div class="label controller"><button><b></b><small></small></button></div>
     <div class="label motor"><button><b></b><small></small></button></div>
   </div>
@@ -230,6 +240,12 @@ function relativeTime(date, lang) {
     Math.round(seconds / size),
     unit,
   );
+}
+
+function fill(bar, state) {
+  const percent = Number(state.state);
+  const color = percent > 50 ? "success" : percent > 20 ? "warning" : "error";
+  bar.style.cssText = `width:${percent}%;background:var(--${color}-color)`;
 }
 
 /** The integration's scooters by device ID, each with its entity IDs by translation key. */
@@ -376,17 +392,25 @@ class NinebotX3Card extends HTMLElement {
     find(".name").textContent = scooter.name;
     find(".name").hidden = choices.length > 1;
     find(".switch").hidden = choices.length < 2;
-    const drawing = new URL(DRAWINGS[scooter.device.model] ?? "generic.svg", import.meta.url);
-    drawing.search = new URL(import.meta.url).search;
-    find("img").src = drawing.href;
+    const address = (name) => {
+      const url = new URL(name, import.meta.url);
+      url.search = new URL(import.meta.url).search;
+      return url.href;
+    };
+    const drawing = DRAWINGS[scooter.device.model] ?? "generic.svg";
+    find(".scooter").src = address(drawing);
+    this._pack = drawing in BATTERIES;
+    if (this._pack) find(".pack").src = address(BATTERIES[drawing]);
     find(".fault").textContent = `${t.fault} · `;
     find(".controller small").textContent = t.controller;
     find(".motor small").textContent = t.motor;
+    find(".external small").textContent = t.external;
 
     const { entities } = scooter;
     this._link(find(".signal"), entities.rssi ?? entities.in_range);
     this._link(find(".soc"), entities.bms1_rbmssoc);
     this._link(find(".temperature"), entities.temp_max);
+    this._link(find(".external button"), entities.bms2_rbmssoc);
     this._link(find(".controller button"), entities.vcu_rbodytemp);
     this._link(find(".motor button"), entities.shfw_motor_temperature);
     const list = find(".values");
@@ -458,11 +482,13 @@ class NinebotX3Card extends HTMLElement {
     find(".temperature").hidden = !temperature;
     find(".temperature b").textContent = temperature;
     label("battery", level || temperature);
-    if (level) {
-      const percent = Number(state("bms1_rbmssoc").state);
-      const color = percent > 50 ? "success" : percent > 20 ? "warning" : "error";
-      find(".bar i").style.cssText = `width:${percent}%;background:var(--${color}-color)`;
-    }
+    if (level) fill(find(".battery .bar i"), state("bms1_rbmssoc"));
+    // Its readings are only available while the scooter reports the external battery.
+    const external = this._pack ? show("bms2_rbmssoc") : null;
+    find(".pack").hidden = !external;
+    find(".external b").textContent = external;
+    label("external", external);
+    if (external) fill(find(".external .bar i"), state("bms2_rbmssoc"));
     const text = (key) => {
       if (!available(state(key))) return "–";
       const { device_class: kind, unit_of_measurement: unit } = state(key).attributes;

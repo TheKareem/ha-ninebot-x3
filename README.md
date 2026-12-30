@@ -60,7 +60,7 @@ Open a dashboard, choose **Edit → Add card** and search for **Ninebot X3 scoot
 
 The card shows the battery level and temperature on a picture of the scooter, with [SHFW](#features) also the motor temperature, and the signal symbol shows whether it is in range and how strong the signal is. With several scooters you choose one on the card first, or set it in the card's settings. There you also choose which values appear below the picture, how many and in which order.
 
-The GT3, MAX G3, F3 and ZT3 Pro have their own picture, which is the same for all their versions. Other models show a simple outline.
+The GT3, MAX G3, F3 and ZT3 Pro have their own picture, which is the same for all their versions. Other models show a simple outline. While Segway's external battery is attached, the GT3 is shown with it and its charge level.
 
 ## Polling intervals
 
