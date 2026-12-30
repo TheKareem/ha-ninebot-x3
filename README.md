@@ -1,6 +1,6 @@
 # ha-ninebot-x3
 
-Home Assistant integration for **third-generation Segway and Ninebot scooters**. It reads battery, ride and diagnostic data locally over Bluetooth, without the Segway cloud.
+Home Assistant integration for **third-generation Segway and Ninebot scooters**. It reads battery, ride and diagnostic data locally over Bluetooth and sets the charge limit, without the Segway cloud.
 
 [![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=TheKareem&repository=ha-ninebot-x3&category=integration)
 
@@ -8,6 +8,7 @@ Home Assistant integration for **third-generation Segway and Ninebot scooters**.
 
 - **Battery:** charge level, voltage, current, power, capacity, temperatures and individual cell voltages
 - **Vehicle:** speed, estimated range, odometer, riding time, error and warning codes
+- **Adjustable charge limit** (experimental) from 80 to 100 % on the GT3 D, MAX G3, F3 and ZT3 Pro. The scooter must be connected when you change it.
 - **Setup in Home Assistant:** scooters are discovered automatically and paired with one button press. You can also keep using an existing BLE key.
 - **Last readings stay visible** while the scooter is disconnected, even after a restart. Momentary values such as speed and current become unavailable.
 - **Adjustable polling intervals** for each scooter and a button to refresh right away

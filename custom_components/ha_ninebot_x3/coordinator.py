@@ -13,7 +13,7 @@ from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ADDRESS, CONF_PASSWORD
 from homeassistant.core import callback
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
@@ -22,7 +22,7 @@ from . import protocol, shfw
 from .const import DOMAIN
 from .polling import polling_options
 from .profiles import entry_model
-from .registers import LIVE, NUMERIC
+from .registers import CHARGE_LIMIT, LIVE, NUMERIC
 
 _LOGGER = logging.getLogger(__name__)
 SHFW_CHECKS = 3
@@ -151,6 +151,52 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
     async def refresh_details(self):
         self._force = True
         await self.async_request_refresh()
+
+    async def set_charge_limit(self, limit):
+        async with self._lock:
+            device = bluetooth.async_ble_device_from_address(
+                self.hass, self.address, connectable=True
+            )
+            if device is None:
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="not_connected")
+            self._active_task = self.hass.async_create_task(
+                protocol.set_charge_limit(
+                    device,
+                    self.name_ble,
+                    self.key,
+                    limit,
+                    model=self.model,
+                    generation=self.generation,
+                ),
+                "Ninebot X3 charge limit",
+            )
+            try:
+                await self._active_task
+            except (
+                sc.ScootScootError,
+                protocol.NoMeasurements,
+                protocol.LimitNotAccepted,
+                BleakError,
+                TimeoutError,
+                OSError,
+            ) as exc:
+                # The scooter may have stored the value anyway, so read it with the next poll.
+                self._detail_due = 0.0
+                _LOGGER.debug("Ninebot X3 charge limit failed (%s)", type(exc).__name__)
+                rejected = isinstance(exc, protocol.LimitNotAccepted)
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="charge_limit_rejected" if rejected else "charge_limit_failed",
+                ) from None
+            finally:
+                self._active_task = None
+            confirmed = {CHARGE_LIMIT: limit}
+            self._detail = self._detail | confirmed
+            self._held = self._held | confirmed
+            self.data = self.data | confirmed
+            if self._last_success:
+                await self._save()
+        self.async_update_listeners()
 
     async def _async_update_data(self):
         async with self._lock:

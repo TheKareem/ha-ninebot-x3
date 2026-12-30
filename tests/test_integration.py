@@ -24,9 +24,18 @@ from homeassistant.helpers import entity_registry as er
 from scootscoot import client as library
 from scootscoot.framing import CMD_AUTH, CMD_PRE_COMM, CMD_SET_PWD
 
-from custom_components.ha_ninebot_x3 import card, coordinator, pairing, pairing_flow, protocol, shfw
+from custom_components.ha_ninebot_x3 import (
+    card,
+    coordinator,
+    number,
+    pairing,
+    pairing_flow,
+    protocol,
+    shfw,
+)
 from custom_components.ha_ninebot_x3.const import DOMAIN
 from custom_components.ha_ninebot_x3.diagnostics import async_get_config_entry_diagnostics
+from custom_components.ha_ninebot_x3.profiles import MODELS
 
 SERIAL = "03SDH1234A0001"
 ADDRESS = "C0:FF:EE:00:00:01"
@@ -239,8 +248,8 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         entities = er.async_entries_for_config_entry(registry, entry.entry_id)
         print("registry", len(entities), "active", sum(e.disabled_by is None for e in entities))
         lookup = {e.unique_id.removeprefix(SERIAL + "_"): e.entity_id for e in entities}
-        assert len(lookup) == 134
-        assert sum(e.disabled_by is None for e in entities) == 70
+        assert len(lookup) == 135
+        assert sum(e.disabled_by is None for e in entities) == 71
         assert hass.states.get(lookup["bms1_rbmssoc"]).state == "95"
         assert hass.states.get(lookup["vcu_rbattery"]).state == "72"
         assert hass.states.get(lookup["cell_delta"]).state == "2"
@@ -355,7 +364,7 @@ async def test_real_ha_entry(tmp_path, monkeypatch):
         assert entry.runtime_data.options["detail_seconds"] == 7200
         entities = er.async_entries_for_config_entry(registry, entry.entry_id)
         extended = {e.unique_id.removeprefix(SERIAL + "_"): e.entity_id for e in entities}
-        assert len(extended) == 155
+        assert len(extended) == 156
         assert hass.states.get(extended["charging"]).state == "on"
         assert float(hass.states.get(extended["charge_power"]).state) == 106.74
         assert float(hass.states.get(extended["bms2_rbmsvolt"]).state) == 53.37
@@ -705,6 +714,132 @@ async def test_diagnostics_answer_open_questions_without_identity(tmp_path, monk
         assert shared["readings"]["charging"]["charging"] is None
         assert shared["readings"]["trip"]["vcu_rsinglemileage"] == 12.3
         assert shared["firmware"]
+
+
+async def charge_limit_home(hass, flow_id):
+    entry = (await attempt(hass, flow_id))["result"]
+    await hass.async_block_till_done(wait_background_tasks=True)
+    found = er.async_get(hass).entities.get_entries_for_config_entry_id(entry.entry_id)
+    ids = {e.unique_id.removeprefix(f"{SERIAL}_"): e.entity_id for e in found}
+
+    def limits():
+        """What the setting and the existing sensor show."""
+        shown = {hass.states.get(ids[k]).state for k in ("charge_limit", "bms1_rmaxpower")}
+        assert len(shown) == 1
+        return shown.pop()
+
+    async def change(value):
+        data = {"entity_id": ids["charge_limit"], "value": value}
+        await hass.services.async_call("number", "set_value", data, blocking=True)
+
+    return entry, limits, change
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode,requests", [(None, 1), ("lost_ack", 1), ("lost_once", 2)])
+async def test_charge_limit_is_set_and_confirmed(tmp_path, monkeypatch, caplog, mode, requests):
+    scooter = simulated_scooter()
+    scooter.on_write = mode
+    register = protocol.ADDRESS["BMS1"], 0x82
+    connect = protocol.client
+
+    def impatient(*args, **kwargs):
+        scooter_client = connect(*args, **kwargs)
+        scooter_client._read_timeout = 0.05
+        return scooter_client
+
+    monkeypatch.setattr(protocol, "client", impatient)
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        entry, limits, change = await charge_limit_home(hass, flow_id)
+        # Polling alone never writes.
+        assert limits() == "80" and scooter.written == []
+        await change(90)
+        assert scooter.written == [(*register, b"\x5a\x00")] * requests
+        assert scooter.registers[register] == "5a00" and limits() == "90"
+        # The value is already set, so there is nothing to write.
+        await change(90)
+        assert len(scooter.written) == requests
+        # The next poll without diagnostics and a restart out of range keep it.
+        entry.runtime_data._due = 0
+        await entry.runtime_data.async_refresh()
+        assert limits() == "90"
+        monkeypatch.setattr(bluetooth, "async_last_service_info", Mock(return_value=None))
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert limits() == "90"
+        assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+async def test_failed_charge_limit_keeps_the_known_value(tmp_path, monkeypatch, caplog):
+    scooter = simulated_scooter()
+    async with pairing_home(tmp_path, monkeypatch, scooter) as (hass, flow_id):
+        entry, limits, change = await charge_limit_home(hass, flow_id)
+
+        async def fails(value, reason):
+            with pytest.raises(HomeAssistantError) as refused:
+                await change(value)
+            assert refused.value.translation_key == reason
+            assert limits() == "80"
+
+        # Outside the range, the battery firmware would switch its limit off.
+        for value in (79, 101):
+            await fails(value, "out_of_range")
+        assert scooter.written == []
+        scooter.on_write = "ignore"
+        await fails(90, "charge_limit_rejected")
+        assert len(scooter.written) == 2
+        scooter.on_write = "drop"
+        await fails(90, "charge_limit_failed")
+        assert len(scooter.written) == 3
+        # After an unclear result, the next poll reads the limit from the scooter.
+        scooter.registers[protocol.ADDRESS["BMS1"], 0x82] = "5a00"
+        entry.runtime_data._due = 0
+        await entry.runtime_data.async_refresh()
+        assert limits() == "90"
+        monkeypatch.setattr(bluetooth, "async_ble_device_from_address", Mock(return_value=None))
+        with pytest.raises(HomeAssistantError) as refused:
+            await change(85)
+        assert refused.value.translation_key == "not_connected"
+        assert len(scooter.written) == 3 and limits() == "90"
+        assert_private(caplog, scooter)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("key", ["max_g3", "gt3", "gt3_pro", "e3"])
+async def test_charge_limit_by_model(key):
+    added = []
+    model = MODELS[key]
+    entry = SimpleNamespace(
+        runtime_data=SimpleNamespace(
+            model=model, name_ble=SERIAL, address=ADDRESS, data={}, last_update_success=True
+        )
+    )
+    await number.async_setup_entry(None, entry, added.extend)
+    assert bool(added) is (key == "max_g3") and model.known_firmware is bool(added)
+    # Without a reading, the scooter's limit is unknown and cannot be changed.
+    assert not any(entity.available for entity in added)
+
+
+@pytest.mark.asyncio
+async def test_charge_limit_on_the_other_max_g3_address(monkeypatch):
+    scooter = simulated_scooter(board=0x04)
+    scooter.registers[0x22, 0x82] = "6400"
+    scooter.silent = {0x07}
+    monkeypatch.setattr(library, "establish_connection", scooter.connect)
+    connect = protocol.client
+
+    def impatient(*args, **kwargs):
+        scooter_client = connect(*args, **kwargs)
+        scooter_client._read_timeout = 0.05
+        return scooter_client
+
+    monkeypatch.setattr(protocol, "client", impatient)
+    await protocol.set_charge_limit(RADIO, SERIAL, b"\xaa" * 16, 85, model=MODELS["max_g3"])
+    assert scooter.written == [(0x22, 0x82, b"\x55\x00")]
+    with pytest.raises(ValueError):
+        await protocol.set_charge_limit(RADIO, SERIAL, b"\xaa" * 16, 79)
+    assert len(scooter.written) == 1
 
 
 @pytest.mark.asyncio

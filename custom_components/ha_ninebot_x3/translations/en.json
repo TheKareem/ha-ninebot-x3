@@ -709,11 +709,22 @@
       "refresh": {
         "name": "Refresh all readings"
       }
+    },
+    "number": {
+      "charge_limit": {
+        "name": "Set charge limit"
+      }
     }
   },
   "exceptions": {
     "not_connected": {
       "message": "Scooter not connected"
+    },
+    "charge_limit_rejected": {
+      "message": "The scooter did not accept the new charge limit and kept the previous one."
+    },
+    "charge_limit_failed": {
+      "message": "The new charge limit could not be confirmed. Move the scooter closer to the Bluetooth adapter or proxy, disconnect other apps and try again."
     }
   }
 }

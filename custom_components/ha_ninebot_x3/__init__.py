@@ -11,7 +11,7 @@ from .const import DOMAIN
 from .coordinator import X3Coordinator, X3Entry, last_values_store
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-PLATFORMS = (Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON)
+PLATFORMS = (Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON, Platform.NUMBER)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
