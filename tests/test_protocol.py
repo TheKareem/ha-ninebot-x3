@@ -273,11 +273,12 @@ def test_translations_and_metadata():
         assert set(content["sensor"]) == {*keys, *proven}
         assert set(content["binary_sensor"]) == {*FLAGS, *REPORTED, "battery_charging"}
         assert set(content["button"]) == {"refresh"}
-        assert set(content["number"]) == {"charge_limit"}
+        assert set(content["number"]) == {"charge_limit", "second_charge_limit"}
         assert set(translation["exceptions"]) == {
             "not_connected",
             "charge_limit_failed",
             "charge_limit_rejected",
+            "second_battery_missing",
         }
         # Home Assistant looks up the shared pairing texts separately for the options dialog.
         config, options = translation["config"], translation["options"]

@@ -22,7 +22,7 @@ from . import protocol, shfw
 from .const import DOMAIN
 from .polling import polling_options
 from .profiles import entry_model
-from .registers import CHARGE_LIMIT, LIVE, NUMERIC
+from .registers import CHARGE_LIMIT, LIVE, NUMERIC, SECOND_CHARGE_LIMIT
 
 _LOGGER = logging.getLogger(__name__)
 SHFW_CHECKS = 3
@@ -152,7 +152,7 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
         self._force = True
         await self.async_request_refresh()
 
-    async def set_charge_limit(self, limit):
+    async def set_charge_limit(self, limit, reading):
         async with self._lock:
             device = bluetooth.async_ble_device_from_address(
                 self.hass, self.address, connectable=True
@@ -165,6 +165,7 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
                     self.name_ble,
                     self.key,
                     limit,
+                    second=reading == SECOND_CHARGE_LIMIT,
                     model=self.model,
                     generation=self.generation,
                 ),
@@ -176,6 +177,7 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
                 sc.ScootScootError,
                 protocol.NoMeasurements,
                 protocol.LimitNotAccepted,
+                protocol.SecondBatteryMissing,
                 BleakError,
                 TimeoutError,
                 OSError,
@@ -183,15 +185,19 @@ class X3Coordinator(DataUpdateCoordinator[dict]):
                 # The scooter may have stored the value anyway, so read it with the next poll.
                 self._detail_due = 0.0
                 _LOGGER.debug("Ninebot X3 charge limit failed (%s)", type(exc).__name__)
-                rejected = isinstance(exc, protocol.LimitNotAccepted)
+                reason = {
+                    protocol.LimitNotAccepted: "charge_limit_rejected",
+                    protocol.SecondBatteryMissing: "second_battery_missing",
+                }.get(type(exc), "charge_limit_failed")
                 raise HomeAssistantError(
-                    translation_domain=DOMAIN,
-                    translation_key="charge_limit_rejected" if rejected else "charge_limit_failed",
+                    translation_domain=DOMAIN, translation_key=reason
                 ) from None
             finally:
                 self._active_task = None
-            confirmed = {CHARGE_LIMIT: limit}
-            self._detail = self._detail | confirmed
+            confirmed = {reading: limit}
+            if reading == CHARGE_LIMIT:
+                # Read with the diagnostics only. The external battery's is read in every poll.
+                self._detail = self._detail | confirmed
             self._held = self._held | confirmed
             self.data = self.data | confirmed
             if self._last_success:

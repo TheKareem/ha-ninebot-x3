@@ -33,6 +33,22 @@ def follow_shfw(entry, platform, create, descriptions, async_add_entities, *, ru
     update()
 
 
+def follow_second(entry, create, descriptions, async_add_entities):
+    """Offer these entities once an external battery has been found."""
+    coordinator = entry.runtime_data
+    added = False
+
+    @callback
+    def update():
+        nonlocal added
+        if coordinator.has_second and not added:
+            added = True
+            async_add_entities(create(coordinator, d) for d in descriptions)
+
+    entry.async_on_unload(coordinator.async_add_listener(update))
+    update()
+
+
 class X3Entity(CoordinatorEntity):
     _attr_has_entity_name = True
 

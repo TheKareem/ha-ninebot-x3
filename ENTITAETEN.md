@@ -151,15 +151,17 @@ VCU steht für Fahrzeugsteuerung, BMS für Batteriemanagement. Basiswerte werden
 | Zu kalt zum Entladen | – | BMS1 0x92 Bit 10 | Nein | `too_cold_discharging` |
 | Alle Messwerte aktualisieren | – | Vollständige Abfrage | Ja | `refresh` |
 | Ladegrenze einstellen | % | BMS1 0x82 · schreibt | Ja | `charge_limit` |
+| Zusatzakku · Ladegrenze einstellen | % | BMS2 0x82 · schreibt | Falls Zusatzakku erkannt | `second_charge_limit` |
 
 ## Ladegrenze einstellen
 
-GT3 D, MAX G3, F3 und ZT3 Pro lassen sich auf eine Ladegrenze von 80 bis 100 % einstellen. Andere Werte nimmt der Akku laut Firmware nicht an. Das ist die einzige Einstellung, die die Integration am Scooter ändert. Abfragen lesen weiterhin nur.
+GT3 D, MAX G3, F3 und ZT3 Pro lassen sich auf eine Ladegrenze von 80 bis 100 % einstellen. Andere Werte nimmt der Akku laut Firmware nicht an. Die Ladegrenze ist die einzige Einstellung, die die Integration am Scooter ändert. Abfragen lesen weiterhin nur.
 
 - **Übertragung:** Der Scooter muss verbunden sein. Die Integration schreibt den Wert in den Hauptakku und liest ihn danach zurück. Erst dann zeigt Home Assistant ihn an. Ohne Bestätigung erscheint eine Fehlermeldung.
 - **Wirkung laut Firmware:** Der Akku speichert die Grenze selbst und beendet das Laden dort, auch ohne Home Assistant. Bei 100 % ist die Begrenzung aus.
 - **Änderung in einer anderen App:** Die Grenze wird mit den Diagnosewerten gelesen und erscheint deshalb verzögert.
-- **Stand:** Aus der Akku-Firmware 4.1.6.8 abgeleitet und mit einem simulierten Scooter getestet, noch nicht am echten Scooter. Der Zusatzakku wird nicht eingestellt.
+- **Stand:** Aus der Akku-Firmware 4.1.6.8 abgeleitet und mit einem simulierten Scooter getestet, noch nicht am echten Scooter.
+- **Zusatzakku:** Bei GT3 D, MAX G3 und F3 hat er eine eigene Einstellung. Sie erscheint, sobald er erkannt wurde, und ändert die Grenze des Hauptakkus nicht. Vor dem Schreiben muss sich der Zusatzakku melden und eine plausible Grenze liefern. Die Firmware von MAX G3 und F3 und der Hauptakku leiten die Änderung an ihn weiter. Seine eigene Firmware lag nicht vor. Ob er das Laden an der Grenze beendet, ist deshalb nicht belegt.
 
 ## Ladeleistung und geschätztes Laden
 

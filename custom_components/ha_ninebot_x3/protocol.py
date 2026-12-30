@@ -1,6 +1,6 @@
 """One encrypted client per poll or change. HA owns discovery and proxy routing.
 
-Polls only read. The charge limit is the only register that is ever written.
+Polls only read. The charge limit of a battery is the only register that is ever written.
 """
 
 import asyncio
@@ -35,6 +35,10 @@ class NoMeasurements(Exception):
 
 class LimitNotAccepted(Exception):
     """The battery still reports another charge limit after the change."""
+
+
+class SecondBatteryMissing(Exception):
+    """The external battery did not identify itself, so nothing was written to it."""
 
 
 @dataclass(frozen=True)
@@ -236,14 +240,18 @@ async def read_session(session, *, full, secondary, charge_sign, model=GT3_D):
     return Snapshot(fast, detail, detected, second_reported=reported, second_check=check)
 
 
-async def set_charge_limit(device, name, key, limit, *, model=GT3_D, generation=None):
+async def set_charge_limit(device, name, key, limit, *, second=False, model=GT3_D, generation=None):
     """Change the charge limit and return only once the battery reports the new value."""
     if limit not in CHARGE_LIMITS:
         raise ValueError("Invalid charge limit")
     async with asyncio.timeout(45):
         async with client(device, name, key, model, generation).session() as session:
             ensure_target(session, name)
-            for address in battery_addresses(model):
+            addresses = battery_addresses(model)
+            if second:
+                await ensure_second(session)
+                addresses = (ADDRESS["BMS2"],)
+            for address in addresses:
                 current = await read_charge_limit(session, address)
                 if current is not None:
                     break
@@ -262,12 +270,29 @@ async def set_charge_limit(device, name, key, limit, *, model=GT3_D, generation=
                 raise LimitNotAccepted
 
 
-async def read_charge_limit(session, address):
+async def ensure_second(session):
+    """Never write to the second address while it is silent or answered by the main battery."""
+
+    async def read(board, index, size):
+        return await read_twice(session, ADDRESS[board], index, size)
+
+    flags = await read("VCU", 0x1C, 2)
+    reported = bool(flags and int.from_bytes(flags, "little") & EXTERNAL_BATTERY)
+    if await check_second(read, reported) != "found":
+        raise SecondBatteryMissing
+
+
+async def read_twice(session, address, index, size):
     for _ in range(2):
-        raw = await session.read_raw(address, CHARGE_LIMIT_REGISTER, 2)
-        if raw is not None and len(raw) == 2:
-            return decode("rMaxPower", raw)[0]
+        raw = await session.read_raw(address, index, size)
+        if raw is not None and len(raw) == size:
+            return raw
     return None
+
+
+async def read_charge_limit(session, address):
+    raw = await read_twice(session, address, CHARGE_LIMIT_REGISTER, 2)
+    return None if raw is None else decode("rMaxPower", raw)[0]
 
 
 async def write_raw(session, board, index, data):

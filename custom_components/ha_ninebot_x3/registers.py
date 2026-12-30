@@ -147,6 +147,7 @@ EXTERNAL_BATTERY = 1 << 9
 # Set in percent. The battery firmware 4.1.6.8 switches its limit off if it is sent any
 # other value.
 CHARGE_LIMIT = "bms1_rmaxpower"
+SECOND_CHARGE_LIMIT = "bms2_rmaxpower"
 CHARGE_LIMITS = range(80, 101)
 COLDEST = -40  # °C, lower readings are implausible.
 # Bits of BMS 0x92 in firmware 4.1.6.8. Bits 11 to 15 are unknown or unconfirmed.
