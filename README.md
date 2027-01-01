@@ -25,12 +25,13 @@ All models in this table are tested and work.
 
 | Model | Cell voltages | Available values |
 |---|---:|---|
-| GT3 D | 13 | All, including raw values |
+| GT3 | 13 | Battery and ride |
 | MAX G3 / G3 Plus | 13 | Battery, ride and maintenance |
 | F3 / F3 Pro | 13 | Battery, ride and maintenance |
 | ZT3 Pro | 13 | Battery, ride and maintenance |
-| GT3 | 13 | Basic battery and ride values |
 | E3 / E3 Pro | – | Battery and connection data only |
+
+The GT3 D version of the GT3 also has maintenance and raw values and the charge limit. Everything listed here for the F3 applies to the F3 Pro too.
 
 For the E3, you choose the model yourself during setup. Other X3 scooters can be set up as **Ninebot X3** with basic values.
 
