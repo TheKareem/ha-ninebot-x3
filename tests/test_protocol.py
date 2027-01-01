@@ -27,7 +27,7 @@ from custom_components.ha_ninebot_x3.sensor import (
     descriptions_for,
 )
 
-KNOWN = {"gt3_d", "max_g3", "f3", "zt3_pro"}
+KNOWN = {"gt3_d", "gt3", "max_g3", "f3", "zt3_pro"}
 ROOT = Path(__file__).parents[1] / "custom_components" / "ha_ninebot_x3"
 
 
@@ -73,7 +73,7 @@ def test_battery_temperature_name():
         )
 
     assert {name(key) for key in KNOWN} == {"vcu_battery_temperature"}
-    assert name("gt3") == name("gt3_pro") == name("x3") == "vcu_rbodytemp"
+    assert name("gt3_pro") == name("x3") == "vcu_rbodytemp"
 
 
 def test_status_reported_by_the_battery():
@@ -139,10 +139,17 @@ def test_additional_values_need_known_firmware():
         assert added <= set(read) if key in KNOWN else not added & set(read)
         if key in KNOWN:
             assert read["rChargeStatus"] == 4
-        # The remaining raw registers were only tried on the GT3 D.
-        assert ("rFlag" in read) is (key == "gt3_d")
-    assert set(flags_for(MODELS["gt3"], "positive")) == set(FLAGS) - {"maintenance"}
+        # The remaining raw registers are only read on the GT3 family.
+        assert ("rFlag" in read) is (key in {"gt3_d", "gt3"})
+    assert set(flags_for(MODELS["gt3_pro"], "positive")) == set(FLAGS) - {"maintenance"}
     assert set(flags_for(MODELS["e3"], "positive")) == {"in_range", "last_poll_ok"}
+
+
+def test_the_gt3_offers_the_same_as_the_gt3_d():
+    gt3, gt3_d = MODELS["gt3"], MODELS["gt3_d"]
+    assert gt3.basic == gt3_d.basic and gt3.extra == gt3_d.extra
+    assert descriptions_for(gt3) == descriptions_for(gt3_d)
+    assert flags_for(gt3, "unknown") == flags_for(gt3_d, "unknown")
 
 
 def test_charge_direction():

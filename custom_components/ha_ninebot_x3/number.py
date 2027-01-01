@@ -36,7 +36,7 @@ SECONDARY = describe("second_charge_limit", SECOND_CHARGE_LIMIT)
 
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = entry.runtime_data
-    # Writing was traced in the firmware of these models only.
+    # Writing was traced in the firmware of these models, or confirmed to work on them.
     if not coordinator.model.known_firmware:
         return
     async_add_entities([ChargeLimit(coordinator, MAIN)])
