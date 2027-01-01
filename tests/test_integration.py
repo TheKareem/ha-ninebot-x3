@@ -808,7 +808,7 @@ async def test_failed_charge_limit_keeps_the_known_value(tmp_path, monkeypatch, 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "key,settings",
-    [("max_g3", 2), ("f3", 2), ("zt3_pro", 1), ("gt3", 0), ("gt3_pro", 0), ("e3", 0)],
+    [("max_g3", 2), ("f3", 2), ("zt3_pro", 1), ("gt3", 2), ("gt3_pro", 0), ("e3", 0)],
 )
 async def test_charge_limit_by_model(key, settings):
     added = []

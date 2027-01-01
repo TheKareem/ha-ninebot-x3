@@ -27,8 +27,11 @@ class ScooterModel:
     cells: int
     generation: str = "gen2"
     ble: int = 0x04
-    # The meaning of the registers was traced in this model's VCU and BMS firmware.
+    # The meaning of the registers was traced in this model's VCU and BMS firmware, or
+    # confirmed to match a model where it was.
     known_firmware: bool = False
+    # Read every register in the catalogue, including those only shown as raw values.
+    full_catalogue: bool = False
     # SHFW 5.0.1 exists for these models. Others are never asked for it.
     may_run_shfw: bool = False
     # Segway sells its 48 V external battery for these models. Others are never asked for it.
@@ -51,7 +54,7 @@ class ScooterModel:
 
     @property
     def basic(self):
-        if self.key == "gt3_d":
+        if self.full_catalogue:
             return BASIC
         result = []
         for board, field, index, size in BASIC:
@@ -83,7 +86,7 @@ class ScooterModel:
 
     @property
     def extra(self):
-        if self.key == "gt3_d":
+        if self.full_catalogue:
             return EXTRA
         if self.key == "e3":
             return ()
@@ -100,6 +103,7 @@ GT3_D = ScooterModel(
     257,
     13,
     known_firmware=True,
+    full_catalogue=True,
     may_run_shfw=True,
     external_battery=True,
 )
@@ -107,8 +111,17 @@ MODELS = {
     m.key: m
     for m in (
         GT3_D,
+        # Its stock firmware was not available. The maintainer confirmed that it works like the GT3 D.
         ScooterModel(
-            "gt3", "Segway GT3", ("03SE",), 257, 13, may_run_shfw=True, external_battery=True
+            "gt3",
+            "Segway GT3",
+            ("03SE",),
+            257,
+            13,
+            known_firmware=True,
+            full_catalogue=True,
+            may_run_shfw=True,
+            external_battery=True,
         ),
         ScooterModel("gt3_pro", "Segway GT3 Pro", ("03GG",), 257, 20, may_run_shfw=True),
         ScooterModel(
