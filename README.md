@@ -39,7 +39,7 @@ For the E3, you choose the model yourself during setup. Other X3 scooters can be
 
 You need Home Assistant **2026.12.0** or later and a Bluetooth adapter or active Bluetooth proxy within range of the scooter.
 
-1. Open the repository in HACS with the button above. Or go to **HACS → ⋮ → Custom repositories** and add `https://github.com/TheKareem/ha-ninebot-x3` as an **Integration**.
+1. Search for **ha-ninebot-x3** in HACS, or open it with the button above.
 2. Download **ha-ninebot-x3** and restart Home Assistant.
 
 Without HACS, copy the folder `custom_components/ha_ninebot_x3` to `/config/custom_components/` and restart Home Assistant.
