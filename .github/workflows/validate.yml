@@ -30,3 +30,22 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
+  # HACS shows the version number only for published releases, otherwise the commit id.
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [tests, hassfest, hacs]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish a release for a new manifest version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -er .version custom_components/ha_ninebot_x3/manifest.json)
+          if gh release view "$version" > /dev/null 2>&1; then
+            echo "Release $version already exists."
+          else
+            gh release create "$version" --target "$GITHUB_SHA" --title "$version" --generate-notes
+          fi
