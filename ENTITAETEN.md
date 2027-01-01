@@ -1,6 +1,6 @@
 # ha-ninebot-x3 · Entitäten nach Modell
 
-Die folgende Tabelle beschreibt das vollständige GT3-D-Profil. [Die Modellübersicht](README.md#models) nennt die jeweiligen Teilmengen und den Teststand. MAX G3, F3 und ZT3 Pro haben laut Firmware dieselben Werte für Akku, Fahrt und Wartung. Von den Rohwerten, dem Zusatzakku, der vorsichtigen Restreichweite und der Display-Firmware abgesehen, gilt die Tabelle auch für sie. Die übrigen Modelle verwenden nur ausgewählte VCU- und BMS-Register und die Verbindungsdiagnose. Beim GT3 Pro kommen die Zellgruppen 14 bis 20 mit den Schlüsseln `cell_14` bis `cell_20` aus BMS1 0xA0 hinzu. Alle sieben sind standardmäßig eingeschaltet. E3 und das allgemeine Profil stellen keine Zellspannungen bereit. Die Zusatzakkuprüfung ist auf das GT3-D-Profil beschränkt.
+Die folgende Tabelle beschreibt das vollständige GT3-D-Profil. Der GT3 D und alle Modelle aus der [Modellübersicht](README.md#models) sind getestet und funktionieren. Angaben zum F3 gelten auch für den F3 Pro. MAX G3, F3 und ZT3 Pro haben laut Firmware dieselben Werte für Akku, Fahrt und Wartung. Die Tabelle gilt auch für sie, mit diesen Ausnahmen: Von den Rohwerten gibt es nur den Ladestatus, und die vorsichtige Restreichweite, die Display-Firmware und die BMS2-Firmware laut VCU fehlen. Der GT3 verwendet nur ausgewählte VCU- und BMS-Register und die Verbindungsdiagnose, der E3 nur Akku und Verbindungsdiagnose. E3 und das allgemeine Profil stellen keine Zellspannungen bereit. Einen [Zusatzakku](#bei-erkanntem-zusatzakku) erkennt die Integration bei GT3 D, GT3, MAX G3 und F3.
 
 Die Spalte „Aktiv“ bezeichnet die Voreinstellung bei der Einrichtung. Die stabilen Schlüssel sind der hintere Teil der Unique ID. Die sichtbaren Entity-IDs vergibt Home Assistant je nach Sprache und Gerätename. Noch nie gelesene Werte erscheinen als nicht verfügbar. Ohne Verbindung bleiben die [zuletzt gelesenen Werte](README.md#features) stehen, Momentanwerte wie Geschwindigkeit und Strom nicht. Hinweise zur Messgenauigkeit stehen [am Ende dieser Seite](#was-die-messwerte-bedeuten).
 
@@ -158,14 +158,14 @@ VCU steht für Fahrzeugsteuerung, BMS für Batteriemanagement. Basiswerte werden
 GT3 D, MAX G3, F3 und ZT3 Pro lassen sich auf eine Ladegrenze von 80 bis 100 % einstellen. Andere Werte nimmt der Akku laut Firmware nicht an. Die Ladegrenze ist die einzige Einstellung, die die Integration am Scooter ändert. Abfragen lesen weiterhin nur.
 
 - **Übertragung:** Der Scooter muss verbunden sein. Die Integration schreibt den Wert in den Hauptakku und liest ihn danach zurück. Erst dann zeigt Home Assistant ihn an. Ohne Bestätigung erscheint eine Fehlermeldung.
-- **Wirkung laut Firmware:** Der Akku speichert die Grenze selbst und beendet das Laden dort, auch ohne Home Assistant. Bei 100 % ist die Begrenzung aus.
+- **Wirkung:** Der Akku speichert die Grenze selbst und beendet das Laden dort, auch ohne Home Assistant. Bei 100 % ist die Begrenzung aus.
 - **Änderung in einer anderen App:** Die Grenze wird mit den Diagnosewerten gelesen und erscheint deshalb verzögert.
-- **Stand:** Aus der Akku-Firmware 4.1.6.8 abgeleitet und mit einem simulierten Scooter getestet, noch nicht am echten Scooter.
-- **Zusatzakku:** Bei GT3 D, MAX G3 und F3 hat er eine eigene Einstellung. Sie erscheint, sobald er erkannt wurde, und ändert die Grenze des Hauptakkus nicht. Vor dem Schreiben muss sich der Zusatzakku melden und eine plausible Grenze liefern. Die Firmware von MAX G3 und F3 und der Hauptakku leiten die Änderung an ihn weiter. Seine eigene Firmware lag nicht vor. Ob er das Laden an der Grenze beendet, ist deshalb nicht belegt.
+- **Stand:** Am echten Scooter getestet. Die Ladegrenze funktioniert beim Hauptakku und beim Zusatzakku.
+- **Zusatzakku:** Bei GT3 D, MAX G3 und F3 hat er eine eigene Einstellung. Sie erscheint, sobald er erkannt wurde, und ändert die Grenze des Hauptakkus nicht. Vor dem Schreiben muss sich der Zusatzakku melden und eine plausible Grenze liefern. Der Scooter leitet die Änderung an ihn weiter.
 
 ## Ladeleistung und geschätztes Laden
 
-GT3 D, MAX G3, F3 und ZT3 Pro melden das Laden selbst. Dort ist die Ladeleistung immer vorhanden und „Lädt“ ersetzt die Schätzung. Bei den anderen Modellen erscheinen beide Entitäten erst nach Auswahl der Ladestromrichtung in den Optionen.
+GT3 D, MAX G3, F3 und ZT3 Pro melden das Laden selbst. Dort ist die Ladeleistung immer vorhanden und „Lädt“ ersetzt die Schätzung. Bei GT3 und anderen X3-Modellen erscheinen beide Entitäten erst nach Auswahl der Ladestromrichtung in den Optionen. Beim E3 gibt es sie nicht.
 
 | Name | Einheit | Quelle | Aktiv | Schlüssel |
 |---|---|---|---|---|
@@ -174,7 +174,7 @@ GT3 D, MAX G3, F3 und ZT3 Pro melden das Laden selbst. Dort ist die Ladeleistung
 
 ## Bei erkanntem Zusatzakku
 
-Der externe 48-V-Akku von Segway wird bei GT3 D, GT3, MAX G3 und F3 automatisch erkannt. Eine Einstellung ist nicht nötig. Die Entitäten erscheinen, sobald der Akku zum ersten Mal antwortet.
+Der externe 48-V-Akku von Segway wird bei GT3 D, GT3, MAX G3 und F3 automatisch erkannt. Das ist getestet und funktioniert. Eine Einstellung ist nicht nötig. Die Entitäten erscheinen, sobald der Akku zum ersten Mal antwortet.
 
 - **Erkennung:** VCU 0x1C Bit 9 meldet laut Firmware von MAX G3 und F3, dass Nachrichten vom Zusatzakku ankommen. Dann genügt eine plausible Spannung vom BMS2. Ohne diese Meldung, zum Beispiel mit SHFW, fragt die Integration nur bei der vollständigen Abfrage nach und verlangt zusätzlich eine eigene Batteriekennung.
 - **Abgesteckt:** Wird der Scooter ohne den Akku abgefragt, sind die Werte nicht verfügbar, bis er wieder angesteckt ist. Die Entitäten bleiben erhalten.
@@ -206,7 +206,7 @@ Der externe 48-V-Akku von Segway wird bei GT3 D, GT3, MAX G3 und F3 automatisch 
 
 ## Nur mit der Firmware SHFW
 
-Diese Werte liest die Integration bei GT3 D, GT3, GT3 Pro, MAX G3, F3 und ZT3 Pro und nur, wenn dort die alternative Firmware SHFW läuft. Mit der Originalfirmware legt Home Assistant diese Entitäten nicht an, auch nicht deaktiviert. Die Register stammen aus der Untersuchung von SHFW 5.0.1 Beta und sind noch an keinem Scooter geprüft.
+Diese Werte liest die Integration bei GT3 D, GT3, MAX G3, F3 und ZT3 Pro und nur, wenn dort die alternative Firmware SHFW läuft. Mit der Originalfirmware legt Home Assistant diese Entitäten nicht an, auch nicht deaktiviert. Die Register stammen aus der Untersuchung von SHFW 5.0.1 Beta. Die Werte sind am echten Scooter getestet und funktionieren.
 
 | Name | Einheit | Quelle | Aktiv | Schlüssel |
 |---|---|---|---|---|
@@ -219,20 +219,20 @@ Diese Werte liest die Integration bei GT3 D, GT3, GT3 Pro, MAX G3, F3 und ZT3 Pr
 - **Im Stand:** Das Motorsteuergerät schläft. Temperaturen und Energie bleiben dann auf dem letzten Wert stehen, die Leistungsreduzierung ist nicht verfügbar. Kurz nach dem Einschalten meldet SHFW für beide Temperaturen 25 °C.
 - **Zurück zur Originalfirmware:** Fehlt der Text in einer Antwort, sind die Werte sofort nicht verfügbar. Nach drei Abfragen ohne SHFW entfernt die Integration die Entitäten. Eine Abfrage ohne Antwort zählt nur während der Fahrt.
 - **Ausgeblendete Werte:** Der Wartungscode, „Wartung erforderlich“ und die vorsichtige Restreichweite (80 %) fehlen, solange SHFW erkannt ist. SHFW aktualisiert den Wartungscode laut Untersuchung nicht, und die vorsichtige Restreichweite beträgt dort nicht 80 %. Mit der Originalfirmware kommen die Entitäten zurück.
-- **Energie der Fahrt:** Verbrauch minus Rückgewinnung, mindestens 0. Die Einheit ist wahrscheinlich, aber nicht bestätigt.
+- **Energie der Fahrt:** Verbrauch minus Rückgewinnung, mindestens 0.
 
 ## Was die Messwerte bedeuten
 
-Diese Beobachtungen beziehen sich auf das erprobte GT3-D-Profil.
+Wo nichts anderes steht, stammen diese Beobachtungen vom GT3 D.
 
 | Bereich | Auswertung |
 |---|---|
 | Hauptakku | Der Hauptsensor liest den BMS-Wert 0x8F. Der separate VCU-Wert 0x55 kann direkt nach dem Verbindungsaufbau abweichen. Die Integration liest bei mehr als fünf Prozentpunkten Abweichung oder bei einem Fehlercode nach zwei Sekunden erneut VCU-Akku, Reichweite und Fehlercode. |
-| Zellen | Die Zellspannungen stammen aus einem Block. Home Assistant zeigt sie mit drei Nachkommastellen an, also in der Auflösung des Scooters von einem Millivolt. Zusammenfassungen erscheinen nur bei vollständig plausiblen 13 bzw. 20 Zellgruppen. Die Differenz zur Packspannung ist vorzeichenbehaftet. |
-| Temperaturen | Acht BMS-Plätze, davon im Test sechs gültig. 4 und 8 lieferten 255, laut Akku-Firmware 4.1.6.8 sind sie immer leer. Home Assistant legt diese beiden Entitäten nur an, wenn der Scooter dort eine Temperatur misst. VCU 0x6B ist laut Firmware bei GT3 D, MAX G3, F3 und ZT3 Pro ebenfalls die Akkutemperatur. Bei den anderen Modellen ist das nicht geprüft, dort heißt der Wert weiter „Temperatur Steuergerät“. Bei diesen vier Modellen werden auch Temperaturen unter null richtig gelesen. |
+| Zellen | Die Zellspannungen stammen aus einem Block. Home Assistant zeigt sie mit drei Nachkommastellen an, also in der Auflösung des Scooters von einem Millivolt. Zusammenfassungen erscheinen nur bei vollständig plausiblen 13 Zellgruppen. Die Differenz zur Packspannung ist vorzeichenbehaftet. |
+| Temperaturen | Acht BMS-Plätze, davon im Test sechs gültig. 4 und 8 lieferten 255, laut Akku-Firmware 4.1.6.8 sind sie immer leer. Home Assistant legt diese beiden Entitäten nur an, wenn der Scooter dort eine Temperatur misst. VCU 0x6B ist laut Firmware bei GT3 D, MAX G3, F3 und ZT3 Pro ebenfalls die Akkutemperatur. Bei den anderen Modellen ist das nicht belegt, dort heißt der Wert weiter „Temperatur Steuergerät“. Bei diesen vier Modellen werden auch Temperaturen unter null richtig gelesen. |
 | Fahrdaten | Kilometerstand, Geschwindigkeit, geschätzte Reichweite, Betriebs- und Fahrzeit folgen dem GT3-D-Profil. Die Reichweite schwankt auch im Stand. Strecke, Fahrzeit und Durchschnitt der Fahrt zählt der Scooter selbst. Wann er sie zurücksetzt, ist nicht geklärt. Die vorsichtige Restreichweite ist laut Firmware genau 80 % der Restreichweite. Rohwerte der Modi sind optional. |
 | Leistung | Die Akkuleistung ist Spannung mal vorzeichenbehaftetem Strom. Bei GT3 D, MAX G3, F3 und ZT3 Pro meldet der Akku Laden und Entladen selbst, eine Einstellung ist nicht nötig. Bremsen mit Rekuperation setzt dort ebenfalls das Ladebit, deshalb gilt Laden nur im Stand. Bei den anderen Modellen: Um die geschätzte Ladeleistung und den Binärsensor für das Laden zu erhalten, während einer echten Ladung im Stand manuell aktualisieren und das gemessene Stromvorzeichen in den Optionen wählen. Erst oberhalb von 0,15 A in Laderichtung gilt Laden als aktiv. Bei Bewegung oder unbekannter Geschwindigkeit bleibt die Schätzung unverfügbar. Die Netzleistung des Ladegeräts ist damit nicht messbar. |
-| Alterung | Zyklen, Tiefentladungen, Kapazität und Restkapazität werden nach Profil angezeigt. Restkapazität geteilt durch Bezugsgröße beschreibt den Ladestand. Die Akkugesundheit berechnet der Akku nur aus den Ladezyklen, mindestens 80 %. Sie ist keine Messung. Die Vollkapazität nach Alterung ist die Akkukapazität mal diesem Wert. Die entladene Energie und Kapazität zählen nur das Entladen. Die Energie rechnet der Scooter mit der Nennspannung. Beide sind noch nicht am Scooter geprüft. Liefert die Nennspannung keinen plausiblen Wert, bleibt die Energie leer. Ein Zähler für die geladene Energie wurde nicht gefunden. |
+| Alterung | Zyklen, Tiefentladungen, Kapazität und Restkapazität werden nach Profil angezeigt. Restkapazität geteilt durch Bezugsgröße beschreibt den Ladestand. Die Akkugesundheit berechnet der Akku nur aus den Ladezyklen, mindestens 80 %. Sie ist keine Messung. Die Vollkapazität nach Alterung ist die Akkukapazität mal diesem Wert. Die entladene Energie und Kapazität zählen nur das Entladen. Die Energie rechnet der Scooter mit der Nennspannung. Ihre Skalierung ist noch nicht durch eine Messung bestätigt. Liefert die Nennspannung keinen plausiblen Wert, bleibt die Energie leer. Ein Zähler für die geladene Energie wurde nicht gefunden. |
 | Fehler und Wartung | Numerische Codes und Binärsensoren für Werte ungleich null. Beim lokalen Test erschien kurzzeitig 10, danach 0. Laut Firmware heißt 10, dass die Fahrzeugsteuerung keine Nachrichten vom Motorsteuergerät erhält. Der optionale Sensor „Fehlercode bei Verbindungsbeginn“ bewahrt die erste Ablesung der jeweiligen Sitzung. Bei fehlender Kontrollantwort bleibt der erste gültige Wert erhalten. |
-| Diagnose | Die vollständige Abfrage umfasst 85 Feldnamen auf 84 unterschiedlichen Registerblöcken. VCU 0x31 hat zwei Namen. Im direkten Test reagierten 80 der damals 81 Blöcke. VCU 0x6D, BMS 0x11 und BMS 0x8E kamen danach dazu und sind am Scooter noch ungeprüft. TFT 0x01 blieb ohne gültige Antwort. Hexwerte sind Rohdaten. Die Zeit bis zur Ladegrenze zählt laut Firmware bis zur eingestellten Ladegrenze, nicht bis 100 %. Ohne Ladevorgang ist sie nur eine alte Schätzung und bleibt deshalb leer. |
-| Zusatzakku | [Automatisch erkannt](#bei-erkanntem-zusatzakku). Die Firmwareangabe in VCU 0x1A genügt nicht, weil sie nach dem Abstecken stehen bleibt. Die 21 zusätzlichen Entitäten sind experimentell und wurden mit simulierten Antworten getestet. |
+| Diagnose | Die vollständige Abfrage umfasst 85 Feldnamen auf 84 unterschiedlichen Registerblöcken. VCU 0x31 hat zwei Namen. Im direkten Test reagierten 80 der damals 81 Blöcke. VCU 0x6D, BMS 0x11 und BMS 0x8E kamen danach dazu und waren in diesem Test nicht dabei. TFT 0x01 blieb ohne gültige Antwort. Hexwerte sind Rohdaten. Die Zeit bis zur Ladegrenze zählt laut Firmware bis zur eingestellten Ladegrenze, nicht bis 100 %. Ohne Ladevorgang ist sie nur eine alte Schätzung und bleibt deshalb leer. |
+| Zusatzakku | [Automatisch erkannt](#bei-erkanntem-zusatzakku). Die Firmwareangabe in VCU 0x1A genügt nicht, weil sie nach dem Abstecken stehen bleibt. Erkennung und Ladegrenze sind am echten Scooter getestet. Dazu gehören 21 Sensoren und die eigene Ladegrenze, die es beim GT3 nicht gibt. |
