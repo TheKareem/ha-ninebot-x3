@@ -8,31 +8,32 @@ Home Assistant integration for **third-generation Segway and Ninebot scooters**.
 
 - **Battery:** charge level, voltage, current, power, capacity, temperatures and individual cell voltages
 - **Vehicle:** speed, estimated range, odometer, riding time, error and warning codes
-- **Adjustable charge limit** (experimental) from 80 to 100 % on the GT3 D, MAX G3, F3 and ZT3 Pro. An external battery gets its own setting, except on the ZT3 Pro. The scooter must be connected when you change it.
+- **Adjustable charge limit** from 80 to 100 % on the GT3 D, MAX G3, F3 and ZT3 Pro. The scooter stores the limit and stops charging there, even without Home Assistant. It must be connected when you change it.
+- **External battery:** Segway's 48 V battery is detected automatically on the GT3 D, GT3, MAX G3 and F3, with its own sensors. On the GT3 D, MAX G3 and F3 it also has its own charge limit. Detection and both charge limits are tested and work.
 - **Setup in Home Assistant:** scooters are discovered automatically and paired with one button press. You can also keep using an existing BLE key.
 - **Last readings stay visible** while the scooter is disconnected, even after a restart. Momentary values such as speed and current become unavailable.
 - **Adjustable polling intervals** for each scooter and a button to refresh right away
 - **Dashboard card** with a picture of your scooter
-- **More values with SHFW** (experimental): motor and controller temperature, power reduction and trip energy on the GT3, MAX G3, F3 and ZT3 Pro. These sensors only appear if the scooter runs this custom firmware.
-- **External battery detected automatically** (experimental): the sensors for Segway's 48 V battery appear on the GT3, MAX G3 and F3 once it is attached.
+- **More values with SHFW** (experimental, not yet tested on a scooter): motor and controller temperature, power reduction and trip energy on the GT3 D, GT3, GT3 Pro, MAX G3, F3 and ZT3 Pro. These sensors only appear if the scooter runs this custom firmware.
 - **Longer range** with ESPHome Bluetooth proxies
 
 The available values depend on the model. See the [full entity list](ENTITAETEN.md) (in German).
 
 ## Models
 
-| Model | Cell voltages | Status |
-|---|---:|---|
-| GT3 D | 13 | Works, with the most values |
-| MAX G3 / G3 Plus | 13 | Works, tested on the G3 |
-| ZT3 Pro | 13 | Works |
-| GT3 | 13 | Experimental |
-| GT3 Pro | 20 | Experimental |
-| F3 / F3 Pro | 13 | Works, tested on the F3 Pro |
-| E3 / E3 Pro | – | Experimental, battery and connection data only |
-| Other X3 models | – | Experimental, basic values |
+All models in this table are tested and work.
 
-For the E3 and other X3 models, you choose the model yourself during setup.
+| Model | Cell voltages | Available values |
+|---|---:|---|
+| GT3 D | 13 | All, including raw values |
+| MAX G3 / G3 Plus | 13 | Battery, ride and maintenance |
+| F3 / F3 Pro | 13 | Battery, ride and maintenance |
+| ZT3 Pro | 13 | Battery, ride and maintenance |
+| GT3 | 13 | Basic battery and ride values |
+| GT3 Pro | 20 | Basic battery and ride values |
+| E3 / E3 Pro | – | Battery and connection data only |
+
+For the E3, you choose the model yourself during setup. Other X3 scooters can be set up as **Ninebot X3** with basic values.
 
 ## Installation
 
