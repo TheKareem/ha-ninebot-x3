@@ -15,7 +15,7 @@ from scootscoot.profiles.types import (
     DeviceProfile,
 )
 
-from .registers import BASIC, BATTERY_DETAILS, EXTRA
+from .registers import BASIC, EXTRA
 
 
 @dataclass(frozen=True)
@@ -28,10 +28,8 @@ class ScooterModel:
     generation: str = "gen2"
     ble: int = 0x04
     # The meaning of the registers was traced in this model's VCU and BMS firmware, or
-    # confirmed to match a model where it was.
+    # confirmed to match a model where it was. These models read the whole catalogue.
     known_firmware: bool = False
-    # Read every register in the catalogue, including those only shown as raw values.
-    full_catalogue: bool = False
     # SHFW 5.0.1 exists for these models. Others are never asked for it.
     may_run_shfw: bool = False
     # Segway sells its 48 V external battery for these models. Others are never asked for it.
@@ -54,7 +52,7 @@ class ScooterModel:
 
     @property
     def basic(self):
-        if self.full_catalogue:
+        if self.known_firmware:
             return BASIC
         result = []
         for board, field, index, size in BASIC:
@@ -62,21 +60,20 @@ class ScooterModel:
                 continue
             if field == "rBmsTmp3":
                 continue
-            if not self.known_firmware:
-                if field in {
-                    "rMaintainCode",
-                    "rSingleMileage",
-                    "rSingleRideTime",
-                    "rAverageSpeed",
-                }:
-                    continue
-                if (
-                    field in {"rTimeFull", "rChargeStatus", "rBmsCycleCountLT"}
-                    and self.key != "gt3_pro"
-                ):
-                    continue
-                if field == "rChargeStatus":
-                    size = 2
+            if field in {
+                "rMaintainCode",
+                "rSingleMileage",
+                "rSingleRideTime",
+                "rAverageSpeed",
+            }:
+                continue
+            if (
+                field in {"rTimeFull", "rChargeStatus", "rBmsCycleCountLT"}
+                and self.key != "gt3_pro"
+            ):
+                continue
+            if field == "rChargeStatus":
+                size = 2
             if field == "rBmsCellVolFrequence":
                 if not self.cells:
                     continue
@@ -86,13 +83,11 @@ class ScooterModel:
 
     @property
     def extra(self):
-        if self.full_catalogue:
+        if self.known_firmware:
             return EXTRA
         if self.key == "e3":
             return ()
         fields = {"rCtrlV", "rMCUV", "rBmsV", "rBmsVer", "rBleV"}
-        if self.known_firmware:
-            fields |= BATTERY_DETAILS
         return tuple(r for r in EXTRA if r[1] in fields)
 
 
@@ -103,7 +98,6 @@ GT3_D = ScooterModel(
     257,
     13,
     known_firmware=True,
-    full_catalogue=True,
     may_run_shfw=True,
     external_battery=True,
 )
@@ -119,7 +113,6 @@ MODELS = {
             257,
             13,
             known_firmware=True,
-            full_catalogue=True,
             may_run_shfw=True,
             external_battery=True,
         ),

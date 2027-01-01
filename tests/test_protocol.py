@@ -12,7 +12,8 @@ from custom_components.ha_ninebot_x3 import protocol, shfw
 from custom_components.ha_ninebot_x3.binary_sensor import FLAGS, REPORTED, flags_for
 from custom_components.ha_ninebot_x3.profiles import MODELS, NAME, PREFIXES, entry_model, identify
 from custom_components.ha_ninebot_x3.registers import (
-    BATTERY_DETAILS,
+    BASIC,
+    EXTRA,
     PROTECTION,
     battery_status,
     derived,
@@ -135,21 +136,20 @@ def test_additional_values_need_known_firmware():
         assert (set(REPORTED) <= flags) is (key in KNOWN)
         assert ("charging" in flags) is (key in KNOWN)
         read = {r[1]: r[3] for r in model.basic + model.extra}
-        added = {"rAverageSpeed", "rSingleMileage", "rMaintainCode", *BATTERY_DETAILS}
+        added = {"rAverageSpeed", "rSingleMileage", "rMaintainCode", "rMaxPower", "rFlag"}
         assert added <= set(read) if key in KNOWN else not added & set(read)
         if key in KNOWN:
             assert read["rChargeStatus"] == 4
-        # The remaining raw registers are only read on the GT3 family.
-        assert ("rFlag" in read) is (key in {"gt3_d", "gt3"})
     assert set(flags_for(MODELS["gt3_pro"], "positive")) == set(FLAGS) - {"maintenance"}
     assert set(flags_for(MODELS["e3"], "positive")) == {"in_range", "last_poll_ok"}
 
 
-def test_the_gt3_offers_the_same_as_the_gt3_d():
-    gt3, gt3_d = MODELS["gt3"], MODELS["gt3_d"]
-    assert gt3.basic == gt3_d.basic and gt3.extra == gt3_d.extra
-    assert descriptions_for(gt3) == descriptions_for(gt3_d)
-    assert flags_for(gt3, "unknown") == flags_for(gt3_d, "unknown")
+@pytest.mark.parametrize("key", sorted(KNOWN))
+def test_known_models_offer_everything(key):
+    model = MODELS[key]
+    assert model.basic == BASIC and model.extra == EXTRA
+    assert descriptions_for(model) == MAIN
+    assert flags_for(model, "unknown") == FLAGS | REPORTED
 
 
 def test_charge_direction():
@@ -387,7 +387,7 @@ async def test_values_shared_with_the_gt3_d(key):
     assert detail["bms1_rbmshealth"] == 98 and detail["bms1_rmaxpower"] == 80
     assert detail["bms1_rbmsremaincapacitylt"] == 19.6
     assert detail["bms1_rbmsenergythroughputlt"] == 2878
-    assert not any(token.startswith("TFT") for token in session.calls)
+    assert "VCU:0xE7" in session.calls and "TFT:0x01" in session.calls
     created = {d.key for d in descriptions_for(MODELS[key])}
     assert set(detail) <= created
 
