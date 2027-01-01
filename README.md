@@ -21,17 +21,15 @@ The available values depend on the model. See the [full entity list](ENTITAETEN.
 
 ## Models
 
-All models in this table are tested and work.
+All models in this table are tested and work, except the E3, which is untested.
 
-| Model | Cell voltages | Available values |
-|---|---:|---|
-| GT3 | 13 | All, including raw values |
-| MAX G3 / G3 Plus | 13 | Battery, ride and maintenance |
-| F3 / F3 Pro | 13 | Battery, ride and maintenance |
-| ZT3 Pro | 13 | Battery, ride and maintenance |
-| E3 / E3 Pro | – | Battery and connection data only |
-
-Everything listed here for the GT3 applies to the GT3 D too, and everything for the F3 to the F3 Pro.
+| Model | Available values |
+|---|---|
+| GT3 | All, including raw values |
+| MAX G3 / G3 Plus | All, including raw values |
+| F3 / F3 Pro | All, including raw values |
+| ZT3 Pro | All, including raw values |
+| E3 / E3 Pro | Battery and connection data only, untested |
 
 For the E3, you choose the model yourself during setup. Other X3 scooters can be set up as **Ninebot X3** with basic values.
 

@@ -91,16 +91,6 @@ EXTRA = (
     ("BLE", "rFindMyEnable", 0x20, 2),
     ("TFT", "rTftV", 0x01, 2),
 )
-# The GT3 D, MAX G3, F3 and ZT3 Pro share the same BMS firmware image, 4.1.6.8.
-BATTERY_DETAILS = {
-    "rBmsNominalVoltage",
-    "rMaxPower",
-    "rBmsHealth",
-    "rBmsRemainCapacityLT",
-    "rBmsEnergyThroughputLT",
-    "rBmsCapacityThroughputLT",
-    "rBmsDeepDischargeCountLT",
-}
 SECOND = tuple(
     ("BMS2", key, idx, n)
     for board, key, idx, n in BASIC + EXTRA
